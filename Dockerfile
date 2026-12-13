@@ -354,3 +354,112 @@ rm /tmp/shop6.php /tmp/visual6 /tmp/rating6 /tmp/filter6
 SHOP6
 
 RUN echo 'html:root[data-phase] body header.mall{background:linear-gradient(112deg,#062739,#075467 70%,#08616d)!important;color:#f3fcff}html:root[data-phase]:not([data-phase=night]) body header.mall{background:linear-gradient(115deg,#064959,#006477 70%,#006070)!important}.mall .brand span{color:#98fff7!important}.mall .utility select{background:#fff!important;color:#123344!important}.wrap #hoclieu .grid,.wrap #hlRec .grid,.wrap:has(.hlTabs) .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))}' >> public/style.css && sed -i 's/style.css?v=shop6/style.css?v=shop7/g' resources/views/*.blade.php
+
+RUN <<'EXCHANGE8'
+set -e
+cat > resources/views/quick6.blade.php <<'W03END'
+<nav class="shortcuts" aria-label="Khám phá nhanh"><a href="/?kind=Giáo%20trình#hoclieu"><span style="color:#007e95;background:#dbf6fa"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg></span>Giáo trình</a><a href="/?kind=Tham%20khảo#hoclieu"><span style="color:#7751c3;background:#eee7ff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>Tham khảo</a><a href="/?kind=Học%20cụ#hoclieu"><span style="color:#bc5123;background:#ffebdb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M5 15l4 4"/></svg></span>Học cụ</a><a href="/study#lop"><span style="color:#127c59;background:#dff8eb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l10-5 10 5-10 5zM6 10v6q6 6 12 0v-6M22 8v9"/></svg></span>Lớp online</a><a href="/discussion"><span style="color:#355fc1;background:#e3edff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></span>Thảo luận</a><a href="/exchange"><span style="color:#b33464;background:#ffe4ef"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg></span>Trao đổi tài liệu và đồ dùng</a></nav>
+W03END
+cat > resources/views/exchange.blade.php <<'W03END'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trao đổi tài liệu và đồ dùng · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css?v=exchange8"></head><body>
+@include('hlnav')
+<main class="wrap exchange8">
+<section class="panel intro8"><div><small>HỌC LIỆU · CỘNG ĐỒNG SINH VIÊN</small><h1>Trao đổi tài liệu và đồ dùng</h1><p>Chia sẻ giáo trình, tìm học cụ và thỏa thuận trực tiếp với bạn học.</p></div>
+@if(!$account)<a class="button" href="/account">Đăng nhập để đăng tin</a>@endif
+</section>
+@if(session('notice'))<p class="notice" role="status">{{ session('notice') }}</p>@endif
+@if($errors->any())<p class="notice" role="alert">{{ $errors->first() }}</p>@endif
+@if($account)
+<details class="panel" @if($errors->has('title')||$errors->has('body')) open @endif><summary>＋ Đăng tin trao đổi</summary>
+<form action="/exchange" method="post" class="add">@csrf
+<label>Loại vật phẩm<select name="kind"><option>Tài liệu</option><option @selected(old('kind')==='Đồ dùng')>Đồ dùng</option></select></label>
+<label>Tiêu đề<input name="title" required maxlength="100" value="{{ old('title') }}" placeholder="Ví dụ: Đổi giáo trình Toán rời rạc lấy máy tính cầm tay"></label>
+<label>Nội dung công khai<textarea name="body" minlength="5" maxlength="1000" rows="3" required placeholder="Mô tả tình trạng, món muốn đổi và khu vực gặp. Không ghi số điện thoại hay địa chỉ nhà.">{{ old('body') }}</textarea></label><button>Đăng tin</button></form></details>
+@endif
+<nav class="hlTabs"><a href="/exchange" class="{{ !request()->hasAny(['mine','inbox'])?'active':'' }}">Tất cả tin</a>
+@if($account)<a href="/exchange?mine=1" class="{{ request()->boolean('mine')?'active':'' }}">Tin của tôi</a><a href="/exchange?inbox=1" class="{{ request()->boolean('inbox')?'active':'' }}">Tin nhắn ({{ $notes->count() }})</a>@endif</nav>
+@if($account && request()->boolean('inbox'))
+@forelse($notes as $conversation)
+@php($last=$conversation->first())
+@php($peer=$last->sender==$account->id?$last->recipient:$last->sender)
+<section class="panel"><h3>{{ $last->title }} · Thành viên #{{ $peer }}</h3>
+@foreach($conversation->reverse() as $n)
+<p class="bubble"><strong>{{ $n->sender==$account->id?'Bạn':'Thành viên #'.$peer }}</strong> · {{ $n->body }}</p>
+@endforeach
+@if(!$last->closed)
+<form class="write" method="post" action="/exchange/{{ $last->post_id }}/send">@csrf<input type="hidden" name="peer" value="{{ $peer }}"><input name="message" maxlength="600" required placeholder="Viết tin nhắn" aria-label="Trả lời"><button>Gửi</button></form>
+@else<p>Đã kết thúc</p>@endif</section>
+@empty<p class="panel">Bạn chưa có tin nhắn trao đổi.</p>@endforelse
+@else
+<form action="/exchange" class="mallFilter">
+@if(request()->boolean('mine'))<input type="hidden" name="mine" value="1">@endif
+<input name="q" aria-label="Tìm tin" placeholder="Tìm theo tên tài liệu, đồ dùng…" maxlength="100" value="{{ request('q') }}"><select name="kind" aria-label="Phân loại"><option value="">Tất cả loại</option><option @selected(request('kind')==='Tài liệu')>Tài liệu</option><option @selected(request('kind')==='Đồ dùng')>Đồ dùng</option></select><button>Tìm tin</button></form>
+<div class="ads8">
+@forelse($ads as $ad)
+<article class="panel"><small>{{ $ad->kind }} · Thành viên #{{ $ad->account_id }} · {{ \Carbon\Carbon::parse($ad->created_at,'UTC')->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</small><h3>{{ $ad->title }}</h3><p style="white-space:pre-line">{{ $ad->body }}</p>
+@if($ad->closed)<strong>Đã kết thúc</strong>
+@elseif(!$account)<a href="/account">Đăng nhập để nhắn tin</a>
+@elseif($ad->account_id==$account->id)<form method="post" action="/exchange/{{ $ad->id }}/close">@csrf<button class="light">Kết thúc trao đổi</button></form>
+@else<details><summary>Nhắn riêng</summary><form class="add" method="post" action="/exchange/{{ $ad->id }}/send">@csrf<textarea aria-label="Tin nhắn riêng" name="message" maxlength="600" required placeholder="Bạn muốn trao đổi thế nào?"></textarea><button>Gửi tin</button></form></details>@endif</article>
+@empty
+<section class="panel empty8"><svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg><h2>{{ request()->filled('q')||request()->filled('kind')?'Chưa tìm thấy tin phù hợp':'Chưa có tin trao đổi' }}</h2><p>{{ $account?'Mở mục Đăng tin trao đổi để chia sẻ món bạn có.':'Đăng nhập để chia sẻ tài liệu hoặc đồ dùng của bạn.' }}</p></section>
+@endforelse</div>
+<nav class="hlTabs">@if($ads->previousPageUrl())<a href="{{ $ads->previousPageUrl() }}">Trang trước</a>@endif @if($ads->nextPageUrl())<a href="{{ $ads->nextPageUrl() }}">Trang sau</a>@endif</nav>
+@endif
+</main>
+@include('hldock')
+</body></html>
+W03END
+cat >> public/style.css <<'W03END'
+
+.wrap .shortcuts a{align-content:start;line-height:1.35;text-wrap:balance;min-width:0}.exchange8 .intro8{background:linear-gradient(114deg,#08445a,#076d73);color:#fff;padding:clamp(20px,4vw,44px);border-radius:24px}.exchange8 .intro8 small{color:#b6fff5;font-weight:700;letter-spacing:.1em}.intro8 h1{font-size:clamp(26px,4vw,43px);line-height:1.18;margin:12px 0;color:#fff}.intro8 .button{display:inline-block;background:#c3fff4;color:#073a48;padding:11px 18px;border-radius:14px;text-decoration:none}.exchange8 summary{font-weight:700;color:var(--accent);cursor:pointer}.exchange8 details form{margin-top:16px}.exchange8 .mallFilter input{flex:1 1 260px;min-width:0}.ads8{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px}.ads8 .panel{margin:0}.empty8{text-align:center;grid-column:1/-1}.empty8 svg{color:var(--accent);margin:16px}.exchange8 .hlTabs{flex-wrap:wrap}.exchange8 .add label{grid-template-columns:minmax(0,1fr)}
+
+W03END
+cat > database/migrations/2026_12_13_000002_exchange.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up(): void {
+ Schema::create('exchange_posts',function($t){$t->id();$t->foreignId('account_id')->constrained('accounts')->cascadeOnDelete();$t->string('title',100);$t->string('kind',40);$t->text('body');$t->boolean('closed')->default(false);$t->timestamps();});
+ Schema::create('exchange_notes',function($t){$t->id();$t->foreignId('post_id')->constrained('exchange_posts')->cascadeOnDelete();$t->foreignId('sender')->constrained('accounts')->cascadeOnDelete();$t->foreignId('recipient')->constrained('accounts')->cascadeOnDelete();$t->text('body');$t->timestamps();});
+ }
+ public function down(): void {Schema::dropIfExists('exchange_notes');Schema::dropIfExists('exchange_posts');}
+};
+W03END
+cat >> routes/web.php <<'W03END'
+
+Route::get('/exchange',function(Request $request){
+ $account=account($request);
+ $filter=$request->validate(['kind'=>'nullable|in:Tài liệu,Đồ dùng','q'=>'nullable|string|max:100']) ;
+ $list=DB::table('exchange_posts');
+ if($request->boolean('mine')){if(!$account)return redirect('/account');$list->where('account_id',$account->id);}else $list->where('closed',false);
+ if(!empty($filter['kind']))$list->where('kind',$filter['kind']);
+ if(!empty($filter['q']))$list->where('title','like','%'.$filter['q'].'%');
+ $ads=$list->orderByDesc('id')->simplePaginate(12)->withQueryString();
+ $notes=$account?DB::table('exchange_notes as n')->join('exchange_posts as p','n.post_id','=','p.id')->where(function($q)use($account){$q->where('n.sender',$account->id)->orWhere('n.recipient',$account->id);})->select('n.*','p.title','p.closed','p.account_id')->orderByDesc('n.id')->limit(100)->get()->groupBy(fn($n)=>$n->post_id.'-'.($n->sender==$account->id?$n->recipient:$n->sender)):collect();
+ return view('exchange',compact('account','ads','notes'));
+});
+Route::post('/exchange',function(Request $request){
+ $u=account($request);abort_unless($u,403);
+ $data=$request->validate(['title'=>'required|string|max:100','kind'=>'required|in:Tài liệu,Đồ dùng','body'=>'required|string|min:5|max:1000']);
+ DB::table('exchange_posts')->insert($data+['account_id'=>$u->id,'created_at'=>now(),'updated_at'=>now()]);return redirect('/exchange')->with('notice','Đã đăng tin trao đổi.');
+})->middleware('throttle:6,1');
+Route::post('/exchange/{id}/close',function(Request $request,int $id){
+ $u=account($request);abort_unless($u,403);DB::table('exchange_posts')->where('id',$id)->where('account_id',$u->id)->update(['closed'=>true,'updated_at'=>now()]);return redirect('/exchange?mine=1');
+});
+Route::post('/exchange/{id}/send',function(Request $request,int $id){
+ $u=account($request);abort_unless($u,403);$data=$request->validate(['message'=>'required|string|max:600','peer'=>'nullable|integer']);
+ DB::transaction(function()use($u,$id,$data){
+ $post=DB::table('exchange_posts')->where('id',$id)->lockForUpdate()->first();abort_unless($post,404);
+ if($post->closed)throw \Illuminate\Validation\ValidationException::withMessages(['message'=>'Tin này đã kết thúc.']);
+ $to=$post->account_id;
+ if($to==$u->id){$to=$data['peer']??0;abort_unless(DB::table('exchange_notes')->where('post_id',$id)->where('sender',$to)->where('recipient',$u->id)->exists(),403);}
+ DB::table('exchange_notes')->insert(['post_id'=>$id,'sender'=>$u->id,'recipient'=>$to,'body'=>$data['message'],'created_at'=>now(),'updated_at'=>now()]);
+ });return redirect('/exchange?inbox=1')->with('notice','Đã gửi tin nhắn.');
+})->middleware('throttle:15,1');
+W03END
+sed -i 's/style.css?v=shop7/style.css?v=exchange8/g' resources/views/*.blade.php
+php -l routes/web.php
+php -l database/migrations/2026_12_13_000002_exchange.php
+EXCHANGE8
