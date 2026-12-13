@@ -1267,3 +1267,13 @@ W03END
 grep -q actions22 resources/views/classes17.blade.php
 grep -q notes22 resources/views/class19.blade.php
 LINKS22
+
+RUN <<'ROOMLINK23'
+set -e
+sed -i '/<div class="actions22">/c\<a class="room23" href="/class/{{ $lesson->id }}"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg><span>Tài liệu &amp; trao đổi</span></a>' resources/views/classes17.blade.php
+sed -i 's/style.css?v=links22/style.css?v=room23/g' resources/views/study.blade.php
+cat >> public/style.css <<'STYLE23'
+.class17>a.room23{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;box-sizing:border-box;padding:10px 6px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--accent) 10%,var(--surface));font-size:15px;font-weight:700;line-height:1.4;text-align:center;text-decoration:none;color:var(--accent)}.room23 svg{flex:none}.class17>a.room23:is(:hover,:focus-visible){text-decoration:none;border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+STYLE23
+grep -q room23 resources/views/classes17.blade.php
+ROOMLINK23
