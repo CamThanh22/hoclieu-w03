@@ -673,3 +673,37 @@ php -l routes/tutor.php
 php -l config/study.php
 php -l database/migrations/2026_12_13_000003_tutor_turns.php
 TURNS13
+
+RUN <<'CATALOG15'
+set -e
+cat > database/migrations/2026_12_13_000004_sample_products.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+return new class extends Migration {
+ public function up(): void {
+ DB::transaction(function(){
+ $rows=[
+ [1,'Hệ cơ sở dữ liệu','Cơ sở dữ liệu','Giáo trình',1,89000,63000],
+ [1,'Nhập môn lập trình C++','Lập trình','Giáo trình',2,92000,65000],
+ [1,'Khai phá dữ liệu','Khai phá dữ liệu','Giáo trình',3,108000,79000],
+ [1,'SQL thực hành','Cơ sở dữ liệu','Tham khảo',5,68000,45000],
+ [1,'Cấu trúc dữ liệu và giải thuật','Cấu trúc dữ liệu và giải thuật','Giáo trình',6,99000,72000],
+ [1,'Phân tích dữ liệu với Python','Khai phá dữ liệu','Tham khảo',7,95000,69000],
+ [1,'Logic toán học','Toán rời rạc','Tham khảo',8,74000,49000],
+ [2,'Sổ tay ghi chú thuật toán','Lập trình','Học cụ',null,28000,39000]
+ ];
+ foreach($rows as $i=>[$shop,$name,$course,$kind,$cover,$first,$second]){
+ if(DB::table('products')->where('shop_id',$shop)->where('name',$name)->exists())continue;
+ $id=DB::table('products')->insertGetId(['shop_id'=>$shop,'name'=>$name,'course'=>$course,'kind'=>$kind,'cover'=>$cover,'visible'=>true]);
+ foreach([$first,$second] as $j=>$price)DB::table('variants')->insert(['product_id'=>$id,'sku'=>'W03-SAMPLE-'.$i.'-'.$j,'label'=>($shop===1?['Bản mới','Bản cũ']:['A6','A5'])[$j],'price'=>$price,'stock'=>$j?6:10]);
+ }
+ });
+ }
+ public function down(): void {
+ DB::table('products')->whereIn('id',DB::table('variants')->where('sku','like','W03-SAMPLE-%')->select('product_id'))->update(['visible'=>false]);
+ }
+};
+W03END
+php -l database/migrations/2026_12_13_000004_sample_products.php
+CATALOG15
