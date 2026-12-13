@@ -994,3 +994,51 @@ sed -i "/^@forelse .*lessons as /,/^@empty .*@endforelse/c@include('classes17')"
 grep -q "@include('classes17')" resources/views/study.blade.php
 php -l database/migrations/2026_12_13_000006_sample_lessons.php
 LESSONS17
+
+RUN <<'MEET18'
+set -e
+cat > resources/views/classes17.blade.php <<'W03END'
+@php
+$tasks=['demo:w03-0'=>['Vì sao quan hệ cùng số dư khi chia cho 3 là quan hệ tương đương?','Hai số có cùng số dư khi hiệu của chúng chia hết cho 3. Xét lần lượt hiệu a − a, b − a và tổng (a − b) + (b − c).'],
+'demo:w03-1'=>['Làm sao đếm số đơn của từng khách, kể cả khách chưa có đơn?','Dùng LEFT JOIN từ khách hàng sang đơn hàng, nhóm theo mã khách rồi đếm COUNT(don.id).'],
+'demo:w03-2'=>['Với k = 3, ba láng giềng gần nhất có nhãn A, B, A. KNN không trọng số dự đoán lớp nào?','Lớp A được 2 trong 3 phiếu. Thử thay k và quan sát dự đoán.'],
+'demo:w03-3'=>['Viết hàm tính giai thừa của một số nguyên không âm.','Đặt điều kiện dừng 0! = 1, sau đó dùng n! = n × (n − 1)!.'],
+'demo:w03-4'=>['Vì sao duyệt BFS dùng hàng đợi?','Phần tử vào trước được lấy ra trước, nên các đỉnh được mở rộng theo từng lớp khoảng cách.'],
+'demo:w03-5'=>['Một mạng IPv4 /26 thông thường có bao nhiêu địa chỉ host dùng được?','Có 6 bit host nên có 64 địa chỉ. Trừ địa chỉ mạng và quảng bá còn 62.']];
+$counts=DB::table('lesson_bookings')->whereIn('lesson_id',$lessons->pluck('id'))->selectRaw('lesson_id,count(*) as booked')->groupBy('lesson_id')->pluck('booked','lesson_id');
+@endphp
+<p class="muted">Giờ Việt Nam · Đăng ký để mở phòng Google Meet. Các buổi thực hành có bài tập tự luyện.</p>
+<div class="classes17">
+@forelse($lessons as $lesson)
+@php
+$start=\Carbon\CarbonImmutable::parse($lesson->starts_at,'UTC')->setTimezone('Asia/Ho_Chi_Minh');
+$left=max(0,$lesson->capacity-($counts[$lesson->id]??0));
+$task=$tasks[$lesson->meeting_url]??null;
+$code=explode(',',(string)config('study.rooms'))[(int)substr($lesson->meeting_url,9)]??'';
+$meet=$task?(preg_match('/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/D',$code)?'https://meet.google.com/'.$code:null):$lesson->meeting_url;
+$joined=in_array($lesson->id,$bookings);
+@endphp
+<article class="class17"><div class="when17"><b>{{ $start->format('d/m') }}</b><strong>{{ $start->format('H:i') }}</strong><small>{{ $meet?'Google Meet':'Tự luyện' }}</small></div>
+<h3>{{ $lesson->title }}</h3><p>Còn {{ $left }}/{{ $lesson->capacity }} chỗ</p>
+@if($joined || $account?->id===$lesson->account_id)
+@if($meet)<a class="join18" href="{{ $meet }}" target="_blank" rel="noopener noreferrer">Vào lớp Google Meet ↗</a>@endif
+@if($task)<strong>✓ Đã đăng ký</strong><details><summary>Bài tập tự luyện</summary><p>{{ $task[0] }}</p><details><summary>Xem gợi ý</summary><p>{{ $task[1] }}</p></details></details>
+@endif
+@elseif(!$left)<strong>Đã đủ chỗ</strong>
+@elseif($account?->role==='buyer')<form method="post" action="/study/lessons/{{ $lesson->id }}/book">@csrf<button>Đăng ký miễn phí</button></form>
+@elseif(!$account)<a href="/account">Đăng nhập để đăng ký →</a>
+@endif
+</article>
+@empty<p>Chưa có buổi học sắp tới.</p>@endforelse
+</div>
+W03END
+sed -i "/'key' => env/i\    'rooms'=>env('W03_MEET_ROOMS','')," config/study.php
+sed -i "s/where('starts_at','>',now())/where('starts_at','>',now()->subHour())/" routes/study.php
+sed -i 's/style.css?v=lessons17/style.css?v=meet18/g' resources/views/study.blade.php
+echo '.panel .class17 a.join18{background:var(--accent);color:var(--button-ink);padding:12px;border-radius:12px;text-align:center;text-decoration:none}' >> public/style.css
+grep -q W03_MEET_ROOMS config/study.php
+php -l config/study.php
+php -l routes/study.php
+MEET18
+
+RUN sed -i '/^@elseif(!$left)/i @elseif($start->isPast())<strong>Đang diễn ra · Đã đóng đăng ký</strong>' resources/views/classes17.blade.php
