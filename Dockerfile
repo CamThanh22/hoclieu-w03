@@ -707,3 +707,209 @@ return new class extends Migration {
 W03END
 php -l database/migrations/2026_12_13_000004_sample_products.php
 CATALOG15
+
+RUN <<'MARKET16'
+set -e
+cat > database/migrations/2026_12_13_000005_exchange_market.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
+return new class extends Migration {
+public function up():void{
+Schema::table('exchange_posts',function($t){$t->string('area')->default('Chưa cập nhật');$t->string('wear')->default('Đã dùng');$t->string('category')->default('Khác');$t->unsignedInteger('price')->nullable();$t->string('mode')->default('Đổi');$t->mediumText('photo')->nullable();});
+Schema::create('exchange_deals',function($t){$t->id();$t->foreignId('post_id')->constrained('exchange_posts');$t->foreignId('buyer')->constrained('accounts');$t->string('meeting',240);$t->string('state')->default('waiting');$t->unsignedTinyInteger('stars')->nullable();$t->string('review',400)->nullable();$t->timestamps();$t->unique(['post_id','buyer']);});
+foreach([['Đổi giáo trình C++ lấy sách Python','Giáo trình','Hòa Khánh','Đổi'],['Đổi máy tính khoa học lấy bàn phím USB','Điện tử','Liên Chiểu','Đổi'],['Chia sẻ bộ đề ôn SQL tự soạn','Tài liệu','Thanh Khê','Đổi'],['Đổi giá đỡ laptop lấy chuột không dây','Học cụ','Hòa Khánh','Đổi'],['Đổi sơ đồ ôn KNN và Naive Bayes','Tài liệu','Liên Chiểu','Đổi'],['Tặng bìa hồ sơ và giấy ghi chú','Học cụ','Thanh Khê','Tặng']] as [$title,$cat,$area,$mode])DB::table('exchange_posts')->where('title',$title)->where('body','like','%Tin mẫu W03%')->update(['area'=>$area,'category'=>$cat,'mode'=>$mode]);
+$owner=DB::table('exchange_posts')->where('title','Đổi giáo trình C++ lấy sách Python')->where('body','like','%Tin mẫu W03%')->value('account_id');
+if($owner)foreach([['SQL thực hành','Giáo trình',45000,'Hòa Khánh','Đã dùng','Có ghi chú ở chương JOIN, đủ các trang bài tập.'],['Bàn học gấp gọn','Đồ phòng trọ',95000,'Liên Chiểu','Như mới','Mặt bàn 60 × 40 cm, chân gập, phù hợp phòng trọ nhỏ.'],['Chuột không dây USB','Điện tử',65000,'Thanh Khê','Như mới','Có đầu thu USB, kèm một pin AA.'],['Xe đạp đi học','Xe đạp',480000,'Hòa Khánh','Đã dùng','Xe có giỏ phía trước và khóa dây, có thể chạy thử khi gặp.'],['Nhập môn lập trình C++','Giáo trình',55000,'Thanh Khê','Như mới','Sách sạch, bọc bìa, chưa ghi đáp án.'],['Đèn bàn học LED','Đồ phòng trọ',75000,'Liên Chiểu','Đã dùng','Ba mức sáng, dùng nguồn USB, có dây đi kèm.']] as [$title,$cat,$price,$area,$wear,$body]) DB::table('exchange_posts')->insert(['account_id'=>$owner,'title'=>$title,'category'=>$cat,'price'=>$price,'mode'=>'Bán','area'=>$area,'wear'=>$wear,'body'=>$body.' [Tin mẫu W03 · Không giao dịch thật]','kind'=>$cat==='Giáo trình'?'Tài liệu':'Đồ dùng','created_at'=>now(),'updated_at'=>now()]);
+}
+public function down():void{Schema::dropIfExists('exchange_deals');Schema::table('exchange_posts',fn($t)=>$t->dropColumn(['area','wear','category','price','mode','photo']));}
+};
+W03END
+cat > resources/views/exchange.blade.php <<'W03END'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trao đổi tài liệu và đồ dùng · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css?v=market16"></head><body>
+@include('hlnav')
+@include('rail9')
+<main class="wrap exchange8">
+<section class="panel intro8"><div><small>HỌC LIỆU · CỘNG ĐỒNG SINH VIÊN</small><h1>Chợ trao đổi sinh viên</h1><p>Mua bán, đổi hoặc tặng đồ dùng quanh trường. Nhắn riêng và hẹn gặp trực tiếp.</p></div>
+@if(!$account)<a class="button" href="/account">Đăng nhập để đăng tin</a>@endif
+</section>
+@if(session('notice'))<p class="notice" role="status">{{ session('notice') }}</p>@endif
+@if($errors->any())<p class="notice" role="alert">{{ $errors->first() }}</p>@endif
+@if($account)
+<details class="panel" @if($errors->has('title')||$errors->has('body')) open @endif><summary>＋ Đăng tin trao đổi</summary>
+<form action="/exchange" enctype="multipart/form-data" method="post" class="add">@csrf
+<label>Danh mục<select name="category"><option >Giáo trình</option><option >Tài liệu</option><option >Điện tử</option><option >Học cụ</option><option >Đồ phòng trọ</option><option >Xe đạp</option><option >Khác</option></select></label><label>Hình thức<select name="mode" onchange="this.form.elements.price.disabled=this.value!=='Bán'"><option >Bán</option><option >Đổi</option><option >Tặng</option></select></label><label>Giá bán (₫)<input name="price" type="number" required min="1000" max="100000000" placeholder="Chỉ áp dụng khi bán"></label><label>Khu vực<select name="area"><option >Hòa Khánh</option><option >Liên Chiểu</option><option >Thanh Khê</option><option >Hải Châu</option><option >Cẩm Lệ</option><option >Ngũ Hành Sơn</option><option >Sơn Trà</option><option >Khác</option></select></label><label>Tình trạng<select name="wear"><option >Đã dùng</option><option >Như mới</option><option >Mới</option></select></label><label>Ảnh món đồ · JPG, PNG, WebP tối đa 768 KB<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+<label>Tiêu đề<input name="title" required maxlength="100" value="{{ old('title') }}" placeholder="Ví dụ: Đổi giáo trình Toán rời rạc lấy máy tính cầm tay"></label>
+<label>Nội dung công khai<textarea name="body" minlength="5" maxlength="1000" rows="3" required placeholder="Mô tả tình trạng, món muốn đổi và khu vực gặp. Không ghi số điện thoại hay địa chỉ nhà.">{{ old('body') }}</textarea></label><button>Đăng tin</button></form></details>
+@endif
+<nav class="hlTabs"><a href="/exchange" class="{{ !request()->hasAny(['mine','inbox','deals','item','profile'])?'active':'' }}">Tất cả tin</a>
+@if($account)<a href="/exchange?deals=1" class="{{ request()->boolean('deals')?'active':'' }}">Yêu cầu & lịch hẹn</a><a href="/exchange?mine=1" class="{{ request()->boolean('mine')?'active':'' }}">Tin của tôi</a><a href="/exchange?inbox=1" class="{{ request()->boolean('inbox')?'active':'' }}">Tin nhắn ({{ $notes->count() }})</a>@endif</nav>
+@if($account && request()->boolean('deals'))
+@include('deals16')
+@elseif($account && request()->boolean('inbox'))
+@forelse($notes as $conversation)
+@php($last=$conversation->first())
+@php($peer=$last->sender==$account->id?$last->recipient:$last->sender)
+<section class="panel"><h3>{{ $last->title }} · Thành viên #{{ $peer }}</h3>
+@foreach($conversation->reverse() as $n)
+<p class="bubble"><strong>{{ $n->sender==$account->id?'Bạn':'Thành viên #'.$peer }}</strong> · {{ $n->body }}</p>
+@endforeach
+@if(!$last->closed)
+<form class="write" method="post" action="/exchange/{{ $last->post_id }}/send">@csrf<input type="hidden" name="peer" value="{{ $peer }}"><input name="message" maxlength="600" required placeholder="Viết tin nhắn" aria-label="Trả lời"><button>Gửi</button></form>
+@else<p>Đã kết thúc</p>@endif</section>
+@empty<p class="panel">Bạn chưa có tin nhắn trao đổi.</p>@endforelse
+@else
+@if(request('profile'))
+@include('profile16')
+@endif
+@if(!request('item'))
+<form action="/exchange" class="search16">
+@foreach(['mine','category','profile'] as $k)
+@if(request($k))<input type="hidden" name="{{ $k }}" value="{{ request($k) }}">@endif
+@endforeach
+<label>Tìm món đồ<input name="q" type="search" maxlength="100" value="{{ request('q') }}" placeholder="Tên sách, đồ dùng…"></label><label>Khu vực<select name="area"><option value="">Mọi khu vực</option><option @selected(request('area')==='Hòa Khánh')>Hòa Khánh</option><option @selected(request('area')==='Liên Chiểu')>Liên Chiểu</option><option @selected(request('area')==='Thanh Khê')>Thanh Khê</option><option @selected(request('area')==='Hải Châu')>Hải Châu</option><option @selected(request('area')==='Cẩm Lệ')>Cẩm Lệ</option><option @selected(request('area')==='Ngũ Hành Sơn')>Ngũ Hành Sơn</option><option @selected(request('area')==='Sơn Trà')>Sơn Trà</option><option @selected(request('area')==='Khác')>Khác</option></select></label><label>Giá tối đa (₫)<input name="max" type="number" min="0" value="{{ request('max') }}" placeholder="Không giới hạn"></label><label>Hình thức<select name="mode"><option value="">Tất cả</option><option @selected(request('mode')==='Bán')>Bán</option><option @selected(request('mode')==='Đổi')>Đổi</option><option @selected(request('mode')==='Tặng')>Tặng</option></select></label><label>Sắp xếp<select name="sort"><option value="">Mới nhất</option><option value="asc" @selected(request('sort')==='asc')>Giá thấp trước</option><option value="desc" @selected(request('sort')==='desc')>Giá cao trước</option></select></label><button>Tìm tin</button></form>
+<nav class="hlTabs"><a href="{{ request()->fullUrlWithoutQuery(['category','page']) }}" class="{{ !request('category')?'active':'' }}">Tất cả</a>
+@foreach(['Giáo trình','Tài liệu','Điện tử','Học cụ','Đồ phòng trọ','Xe đạp','Khác'] as $cat)
+<a href="{{ request()->fullUrlWithQuery(['category'=>$cat,'page'=>1]) }}" class="{{ request('category')===$cat?'active':'' }}">{{ $cat }}</a>
+@endforeach</nav>
+<div class="section-head"><h2>{{ request('mine')?'Tin của tôi':'Tin đang đăng' }}</h2><span>{{ $ads->total() }} tin</span><a href="/exchange">Xóa lọc</a></div>
+@else<a href="/exchange">← Quay lại chợ</a>@endif
+<div class="ads8 {{ request('item')?'single16':'' }}">
+@forelse($ads as $ad)
+<article class="panel ad16">
+<a href="/exchange?item={{ $ad->id }}">@include('picture16')</a>
+<div class="copy16"><small>{{ $ad->category }} · {{ $ad->area }} · {{ $ad->wear }}</small><h3>{{ $ad->title }}</h3><strong class="cost16">{{ $ad->mode==='Bán'?number_format($ad->price,0,',','.').' ₫':($ad->mode==='Đổi'?'Trao đổi':'Tặng miễn phí') }}</strong>
+@if(!request('item')&&!request('mine'))
+<a class="go16" href="/exchange?item={{ $ad->id }}">Xem chi tiết →</a>
+@else
+<p style="white-space:pre-line">{{ $ad->body }}</p><a href="/exchange?profile={{ $ad->account_id }}">Hồ sơ người đăng · #{{ $ad->account_id }}</a><p>Hẹn gặp trực tiếp tại nơi công cộng. Đây là môi trường thử nghiệm.</p>
+@if($ad->closed)<strong>Đã kết thúc</strong>
+@elseif(!$account)<a class="go16" href="/account">Đăng nhập để gửi yêu cầu</a>
+@elseif($ad->account_id==$account->id)
+@if($ad->held)<a href="/exchange?deals=1">Quản lý lịch hẹn</a>@else<form method="post" action="/exchange/{{ $ad->id }}/close">@csrf<button class="light">Kết thúc trao đổi</button></form>@endif
+@else
+@if(!$ad->held)
+@if(DB::table('exchange_deals')->where('post_id',$ad->id)->where('buyer',$account->id)->exists())<a href="/exchange?deals=1">Xem yêu cầu của tôi</a>
+@else
+<form method="post" action="/exchange/deal/{{ $ad->id }}/request" class="add">@csrf<label>Đề xuất thời gian và nơi gặp<textarea name="meeting" placeholder="Ví dụ 15h thứ Sáu tại thư viện trường" minlength="5" maxlength="240" required></textarea></label><button>Gửi yêu cầu</button></form>
+@endif
+@endif
+<details><summary>Nhắn riêng</summary><form class="add" method="post" action="/exchange/{{ $ad->id }}/send">@csrf<textarea aria-label="Tin nhắn riêng" name="message" maxlength="600" required placeholder="Bạn muốn trao đổi thế nào?"></textarea><button>Gửi tin</button></form></details>
+@endif
+@endif
+</div></article>
+
+@empty
+<section class="panel empty8"><svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg><h2>{{ request()->filled('q')||request()->hasAny(['category','mode','area','max'])?'Chưa tìm thấy tin phù hợp':'Chưa có tin trao đổi' }}</h2><p>{{ $account?'Mở mục Đăng tin trao đổi để chia sẻ món bạn có.':'Đăng nhập để chia sẻ tài liệu hoặc đồ dùng của bạn.' }}</p></section>
+@endforelse</div>
+<nav class="hlTabs">@if($ads->previousPageUrl())<a href="{{ $ads->previousPageUrl() }}">Trang trước</a>@endif @if($ads->nextPageUrl())<a href="{{ $ads->nextPageUrl() }}">Trang sau</a>@endif</nav>
+@endif
+</main></div>
+@include('hldock')
+</body></html>
+W03END
+cat > resources/views/deals16.blade.php <<'W03END'
+@php
+$deals=DB::table('exchange_deals as d')->join('exchange_posts as p','p.id','=','d.post_id')->where(fn($q)=>$q->where('p.account_id',$account->id)->orWhere('d.buyer',$account->id))->select('d.*','p.title','p.account_id')->orderByDesc('d.id')->get();
+@endphp
+@forelse($deals as $d)
+<section class="panel"><small>{{ $d->buyer==$account->id?'Đã gửi':'Nhận từ thành viên #'.$d->buyer }}</small><h3>{{ $d->title }}</h3><p>{{ $d->meeting }}</p><strong>{{ ['waiting'=>'Chờ xác nhận','accepted'=>'Đã hẹn','done'=>'Đã hoàn tất','cancelled'=>'Đã hủy'][$d->state] }}</strong>
+<div class="line">
+@if($d->account_id==$account->id && in_array($d->state,['waiting','accepted']))
+<form method="post" action="/exchange/deal/{{ $d->post_id }}/{{ $d->state==='waiting'?'accept':'finish' }}">@csrf<input type="hidden" name="deal" value="{{ $d->id }}"><button>{{ $d->state==='waiting'?'Chấp nhận':'Xác nhận đã giao' }}</button></form>
+@endif
+@if(in_array($d->state,['waiting','accepted']))
+<form method="post" action="/exchange/deal/{{ $d->post_id }}/cancel">@csrf<input type="hidden" name="deal" value="{{ $d->id }}"><button class="light">{{ $d->state==='waiting'&&$d->account_id==$account->id?'Từ chối':'Hủy yêu cầu' }}</button></form>
+@elseif($d->stars)<p>★ {{ $d->stars }}/5 · {{ $d->review }}</p>
+@elseif($d->state==='done'&&$d->buyer==$account->id)
+<form class="add" method="post" action="/exchange/deal/{{ $d->post_id }}/review">@csrf<input type="hidden" name="deal" value="{{ $d->id }}"><label>Số sao<select name="stars"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label><label>Nhận xét công khai<input name="review" required maxlength="400"></label><button>Đánh giá người đăng</button></form>
+@endif</div></section>
+@empty<p class="panel">Chưa có yêu cầu. Chọn một tin để đề xuất cuộc hẹn.</p>@endforelse
+W03END
+cat > resources/views/profile16.blade.php <<'W03END'
+@php
+$feedback=DB::table('exchange_deals as d')->join('exchange_posts as p','d.post_id','=','p.id')->where('p.account_id',request()->integer('profile'))->where('d.state','done')->whereNotNull('d.stars')->select('d.stars','d.review','p.title')->get();
+@endphp
+<section class="panel"><h2>Hồ sơ thành viên #{{ request()->integer('profile') }}</h2><h3>Đánh giá sau giao dịch</h3>@forelse($feedback as $fb)<p>★ {{ $fb->stars }}/5 · {{ $fb->title }} · {{ $fb->review }}</p>@empty<p>Chưa có đánh giá.</p>@endforelse</section>
+W03END
+cat > resources/views/picture16.blade.php <<'W03END'
+<div class="pic16">
+@if($ad->photo)<img src="{{ $ad->photo }}" alt="{{ $ad->title }}" loading="lazy">
+@elseif(in_array($ad->title,['SQL thực hành','Nhập môn lập trình C++']))<span class="textbook" style="background-position:94% {{ $ad->title==='SQL thực hành'?'49.77%':'2.46%' }}"></span>
+@else
+<svg role="img" aria-label="Minh họa {{ $ad->category }}" width="100" height="100" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ match(true){str_contains($ad->title,'laptop')=>'M6 5h36v26H6zM2 36h44l-3 4H5zM20 36h8',str_contains($ad->title,'Chuột')=>'M15 18a9 9 0 0 1 18 0v12a9 9 0 0 1-18 0zM15 22h18M24 10v7',str_contains($ad->title,'Bàn học')=>'M3 16h42v6H3zM9 22l-3 20M39 22l3 20M12 22l24 19',str_contains($ad->title,'Đèn')=>'M18 42h22M29 42L15 24 27 10M22 7l13 5 5 12-18-7zM33 25l-3 6M40 27l2 4',str_contains($ad->title,'Xe đạp')=>'M17 33a7 7 0 1 1-14 0 7 7 0 1 1 14 0M45 33a7 7 0 1 1-14 0 7 7 0 1 1 14 0M10 33l8-14 6 14H10l20-14 8 14-10-22h6M14 16h8',str_contains($ad->title,'máy tính')=>'M10 4h28v40H10zM15 10h18v9H15zM16 26h2m5 0h2m5 0h2M16 32h2m5 0h2m5 0h2M16 38h2m5 0h2m5 0h2',str_contains($ad->title,'Tặng')=>'M4 13h16l4 5h20v22H4zM9 12V7h29v10',default=>'M9 7h30v35H9zM15 16h18M15 23h18M15 30h10M5 14h7M5 22h7M5 30h7' } }}"/></svg>
+@endif
+<span class="flag16">{{ $ad->closed?'Đã kết thúc':($ad->held?'Đã hẹn':($ad->mode==='Bán'?'Đang bán':$ad->mode)) }}</span></div>
+W03END
+cat >> public/style.css <<'W03END'
+
+.search16{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));align-items:end;gap:10px;border:1px solid var(--line);border-radius:18px;padding:15px;background:var(--surface)}.search16 label{display:grid;gap:6px;font-size:14px}.search16 :is(input,select,button){width:100%;height:44px;min-width:0;padding:8px;font-size:15px}.exchange8 .hlTabs{flex-wrap:wrap;gap:7px}.exchange8 .hlTabs a{font-size:14px;padding:8px 13px}.exchange8 .ads8{grid-template-columns:repeat(auto-fill,minmax(min(100%,265px),1fr));gap:16px}.exchange8 .ads8 .ad16{padding:0;overflow:hidden;display:flex;flex-direction:column}.ad16 .copy16{padding:17px;display:flex;gap:12px;flex-direction:column;flex:1;min-width:0}.copy16 h3,.copy16 p{margin:0}.pic16{display:grid;place-items:center;position:relative;min-height:176px;background:linear-gradient(140deg,#d3f5f1,#93cddd);color:#145c73}.ad16:nth-child(3n+2) .pic16{background:linear-gradient(135deg,#fff1d7,#ffd4af);color:#9a4d26}.ad16:nth-child(3n) .pic16{background:linear-gradient(135deg,#efebff,#c5c6ef);color:#4c4889}.pic16 img{display:block;width:100%;height:200px;object-fit:cover}.pic16 .textbook{height:155px;aspect-ratio:4/5;background:url(/textbooks.png) no-repeat;background-size:391.875% 313.5%;filter:drop-shadow(3px 5px 6px #00102045)}.flag16{position:absolute;top:10px;left:10px;padding:4px 10px;font-size:12px;font-weight:700;border-radius:14px;background:#073d50;color:white}.cost16{font-size:22px;color:var(--accent)}.copy16 a.go16{display:block;text-decoration:none;border-radius:12px;background:var(--accent);color:var(--button-ink);text-align:center;padding:10px;margin-top:auto;font-weight:700}.exchange8 .ads8.single16{grid-template-columns:1fr;margin-top:15px}.exchange8 .single16 .ad16{display:grid;grid-template-columns:40% minmax(0,1fr)}.single16 .pic16{height:100%;min-height:300px}.single16 img{height:auto;object-fit:contain}.single16 .textbook{height:auto;width:68%}.exchange8 details .add{gap:12px}.exchange8 .ad16 .copy16 summary{margin:8px 0}.exchange8 .ad16:hover{border-color:var(--accent)}@media(max-width:780px){.exchange8 .single16 .ad16{display:flex}.single16 .pic16{min-height:200px}.single16 .textbook{width:140px}.exchange8 .hlTabs a{font-size:13px}}
+
+W03END
+sed -i '/^Route::get(.*exchange.*function(Request/,/throttle:15,1/d' routes/web.php
+cat >> routes/web.php <<'W03END'
+
+Route::get('/exchange',function(Request $request){
+ $account=account($request);
+ $filter=$request->validate(['kind'=>'nullable|in:Tài liệu,Đồ dùng','q'=>'nullable|string|max:100']) ;
+ $list=DB::table('exchange_posts')->addSelect('exchange_posts.*')->selectSub(DB::table('exchange_deals')->selectRaw('count(*)')->whereColumn('post_id','exchange_posts.id')->where('state','accepted'),'held');
+ $r=$request->validate(['area'=>'nullable|string|max:80','category'=>'nullable|string|max:60','mode'=>'nullable|in:Bán,Đổi,Tặng','max'=>'nullable|integer|min:0','item'=>'nullable|integer','profile'=>'nullable|integer']);
+ foreach(['area','category','mode','item','profile'] as $k)if(!empty($r[$k]))$list->where(['item'=>'id','profile'=>'account_id'][$k]??$k,$r[$k]);
+ if(isset($r['max']))$list->where(fn($q)=>$q->where('price','<=',$r['max'])->orWhere('mode','Tặng'));
+ if(in_array($request->query('sort'),['asc','desc'],true))$list->orderByRaw('CASE WHEN price IS NULL THEN 1 ELSE 0 END')->orderBy('price',$request->query('sort'));
+ if($request->boolean('mine')){if(!$account)return redirect('/account');$list->where('account_id',$account->id);}else $list->where('closed',false);
+ if(!empty($filter['kind']))$list->where('kind',$filter['kind']);
+ if(!empty($filter['q']))$list->where('title','like','%'.$filter['q'].'%');
+ $ads=$list->orderByDesc('id')->paginate(12)->withQueryString();
+ $notes=$account?DB::table('exchange_notes as n')->join('exchange_posts as p','n.post_id','=','p.id')->where(function($q)use($account){$q->where('n.sender',$account->id)->orWhere('n.recipient',$account->id);})->select('n.*','p.title','p.closed','p.account_id')->orderByDesc('n.id')->limit(100)->get()->groupBy(fn($n)=>$n->post_id.'-'.($n->sender==$account->id?$n->recipient:$n->sender)):collect();
+ return view('exchange',compact('account','ads','notes'));
+});
+Route::post('/exchange',function(Request $request){
+ $u=account($request);abort_unless($u,403);
+ $data=$request->validate(['title'=>'required|string|max:100','category'=>'required|in:Giáo trình,Tài liệu,Điện tử,Học cụ,Đồ phòng trọ,Xe đạp,Khác','mode'=>'required|in:Bán,Đổi,Tặng','price'=>'nullable|required_if:mode,Bán|integer|min:1000|max:100000000','area'=>'required|in:Hòa Khánh,Liên Chiểu,Thanh Khê,Hải Châu,Cẩm Lệ,Ngũ Hành Sơn,Sơn Trà,Khác','wear'=>'required|in:Mới,Như mới,Đã dùng','body'=>'required|string|min:5|max:1000']);
+ $data['kind']=in_array($data['category'],['Giáo trình','Tài liệu'])?'Tài liệu':'Đồ dùng';
+ if($data['mode']!=='Bán')$data['price']=$data['mode']==='Tặng'?0:null;
+ $request->validate(['photo'=>'nullable|file|mimes:jpeg,png,webp|max:768']);
+ if($file=$request->file('photo')){$mime=$file->getMimeType();abort_unless(in_array($mime,['image/jpeg','image/png','image/webp']),422);$data['photo']='data:'.$mime.';base64,'.base64_encode(file_get_contents($file->getRealPath()));}
+ DB::table('exchange_posts')->insert($data+['account_id'=>$u->id,'created_at'=>now(),'updated_at'=>now()]);return redirect('/exchange')->with('notice','Đã đăng tin trao đổi.');
+})->middleware('throttle:6,1');
+Route::post('/exchange/{id}/close',function(Request $request,int $id){
+ $u=account($request);abort_unless($u,403);DB::transaction(function()use($id,$u){$p=DB::table('exchange_posts')->where('account_id',$u->id)->lockForUpdate()->find($id);abort_unless($p,403);$d=DB::table('exchange_deals')->where('post_id',$id);if((clone $d)->where('state','accepted')->exists())throw Illuminate\Validation\ValidationException::withMessages(['deal'=>'Hãy hoàn tất hoặc hủy lịch hẹn trước.']);$d->where('state','waiting')->update(['state'=>'cancelled']);DB::table('exchange_posts')->where('id',$id)->update(['closed'=>true]);});return redirect('/exchange?mine=1');
+});
+Route::post('/exchange/{id}/send',function(Request $request,int $id){
+ $u=account($request);abort_unless($u,403);$data=$request->validate(['message'=>'required|string|max:600','peer'=>'nullable|integer']);
+ DB::transaction(function()use($u,$id,$data){
+ $post=DB::table('exchange_posts')->where('id',$id)->lockForUpdate()->first();abort_unless($post,404);
+ if($post->closed)throw \Illuminate\Validation\ValidationException::withMessages(['message'=>'Tin này đã kết thúc.']);
+ $to=$post->account_id;
+ if($to==$u->id){$to=$data['peer']??0;abort_unless(DB::table('exchange_notes')->where('post_id',$id)->where('sender',$to)->where('recipient',$u->id)->exists(),403);}
+ DB::table('exchange_notes')->insert(['post_id'=>$id,'sender'=>$u->id,'recipient'=>$to,'body'=>$data['message'],'created_at'=>now(),'updated_at'=>now()]);
+ });return redirect('/exchange?inbox=1')->with('notice','Đã gửi tin nhắn.');
+})->middleware('throttle:15,1');
+Route::post('/exchange/deal/{id}/{action}',function(Request $r,int $id,string $action){
+ $u=account($r);abort_unless($u,403);
+ DB::transaction(function()use($u,$r,$id,$action){
+ $p=DB::table('exchange_posts')->lockForUpdate()->find($id);abort_unless($p,404);
+ $deals=DB::table('exchange_deals')->where('post_id',$id);
+ $busy=(clone $deals)->where('state','accepted')->exists();
+ if($action==='request'){
+ abort_if($p->closed||$busy||$p->account_id==$u->id,403);
+ $m=$r->validate(['meeting'=>'required|string|min:5|max:240']);
+ if(!(clone $deals)->where('buyer',$u->id)->exists())$deals->insert($m+['post_id'=>$id,'buyer'=>$u->id,'created_at'=>now(),'updated_at'=>now()]);return;
+ }
+ $d=(clone $deals)->where('id',$r->integer('deal'))->first();abort_unless($d,404);
+ $row=(clone $deals)->where('id',$d->id);
+ if($action==='review'){abort_unless($u->id==$d->buyer&&$d->state==='done'&&!$d->stars,403);$row->update($r->validate(['stars'=>'required|integer|between:1,5','review'=>'required|string|max:400']));return;}
+ abort_if($p->closed,409);
+ if($action==='cancel'){abort_unless(in_array($u->id,[$p->account_id,$d->buyer])&&in_array($d->state,['waiting','accepted']),403);$row->update(['state'=>'cancelled']);return;}
+ abort_unless($u->id==$p->account_id,403);
+ if($action==='accept'&&!$busy&&$d->state==='waiting'){$row->update(['state'=>'accepted']);return;}
+ if($action==='finish'&&$d->state==='accepted'){$row->update(['state'=>'done']);$deals->where('state','waiting')->update(['state'=>'cancelled']);DB::table('exchange_posts')->where('id',$id)->update(['closed'=>true]);return;}
+ abort(409);
+ });return redirect('/exchange?deals=1');
+})->middleware('throttle:20,1');
+W03END
+php -l routes/web.php
+php -l database/migrations/2026_12_13_000005_exchange_market.php
+MARKET16
