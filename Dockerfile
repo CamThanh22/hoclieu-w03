@@ -1,0 +1,1279 @@
+FROM php:8.4-apache
+RUN apt-get update && apt-get install -y --no-install-recommends git unzip libpq-dev && docker-php-ext-install -j2 pdo_mysql pdo_pgsql && a2enmod rewrite && rm -rf /var/lib/apt/lists/*
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+WORKDIR /var/www/html
+ADD w03-release.tar.gz ./
+RUN sed -i 's@DocumentRoot /var/www/html@DocumentRoot /var/www/html/public@' /etc/apache2/sites-available/000-default.conf && mkdir -p storage/framework/cache/data storage/framework/views storage/framework/sessions storage/logs bootstrap/cache && composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader --no-plugins --no-scripts && chown -R www-data:www-data storage bootstrap/cache database
+ENV APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr SESSION_DRIVER=file SESSION_SECURE_COOKIE=true CACHE_STORE=file QUEUE_CONNECTION=sync
+CMD ["sh","boot.sh"]
+
+RUN echo '.card .add{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;container-type:inline-size}.card .add select{width:100%;min-width:0;padding-inline:6px;font-size:clamp(13px,5.6cqi,15px);min-height:44px}.card .add+form{margin-top:10px}.card .add+form button{width:100%;display:block}.card .add button{width:100%}' >> public/style.css && sed -i 's|href="/style.css"|href="/style.css?v=cards2"|g' resources/views/market.blade.php
+
+# W03 discussion feed and responsive checkout
+RUN <<'W03BUILD'
+set -e
+cat >> public/style.css <<'W03END'
+
+.wrap{width:100%;box-sizing:border-box}main.wrap>*{min-width:0;max-width:100%}.wrap :is(input,select,textarea,button,form,label,nav,.bar,.filters,.line,.shop,.hero>div){min-width:0;max-width:100%;box-sizing:border-box}.wrap :is(nav,.bar){flex-wrap:wrap}.wrap :is(.notice,.panel,.hero,.line,.filters){overflow-wrap:anywhere}.wrap textarea{resize:vertical}.wrap .hero:has(>.lunar-art){padding:clamp(20px,4vw,48px);border-radius:22px;border:1px solid var(--line);grid-template-columns:minmax(0,1fr);min-height:0}.hero:has(>.lunar-art) h1{font-size:clamp(32px,5vw,60px);margin:12px 0}.hero:has(>.lunar-art) p{margin:0;max-width:50ch}.hero>.lunar-art{pointer-events:none}
+#gio .filters,#gio .line{display:grid;gap:12px;align-items:center;grid-template-columns:minmax(0,1fr) auto auto auto}#gio .filters{grid-template-columns:auto minmax(0,320px) auto;justify-content:start}#gio .shop{border-block-start:1px solid var(--line);margin-top:18px}#gio .line input[type=number]{width:80px}#gio form[action='/checkout']{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));align-items:end;border-top:1px solid var(--line);padding-top:18px}#gio form[action='/checkout'] label{display:grid;gap:6px}#gio form[action='/checkout'] :is(select,input){width:100%;height:46px}#gio form[action='/checkout'] button{grid-column:1/-1;justify-self:end}
+#thaoluan{max-width:740px;margin:36px auto;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;overflow-wrap:anywhere}#thaoluan h2{margin:0;font-size:clamp(22px,4vw,29px)}#thaoluan .panel{margin:0;box-shadow:0 4px 18px #102a4609}.who,.write,.actions,.comment{display:flex;align-items:center;gap:12px}.avatar{display:grid;place-items:center;background:var(--accent);color:var(--button-ink);width:42px;height:42px;border-radius:50%;flex:none;font-weight:750}.who time{display:block;color:var(--muted);font-size:13px}.write,.comment{align-items:flex-start}.write textarea,.write input,.bubble{border:1px solid var(--line);border-radius:20px;padding:11px 15px;flex:1;min-width:0;background:color-mix(in srgb,var(--accent) 6%,var(--surface));color:inherit}.publish{display:flex;justify-content:end;margin-top:12px}.message,.bubble p{white-space:pre-wrap}.bubble p{margin:3px 0}.actions{border-block:1px solid var(--line);padding:6px 0;margin:14px 0;gap:4px;flex-wrap:wrap}.actions>*{flex:1;text-align:center}.actions :is(button,a){display:block;width:100%;padding:9px 4px;background:transparent;color:inherit;text-decoration:none;font-weight:650;border:0;border-radius:10px}.actions :is(button:hover,a:hover,button[aria-pressed=true]){background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}.comment{margin:12px 0}.comment .avatar{width:34px;height:34px}.write button{border-radius:22px}.write input{width:0}.feed-item{scroll-margin-top:18px}
+@media(max-width:800px){#gio .filters,#gio form[action='/checkout']{grid-template-columns:minmax(0,1fr)}#gio form[action='/checkout'] button{width:100%}#gio .shop .line{grid-template-columns:minmax(0,1fr) auto auto;gap:6px}#gio .shop label{grid-column:1/-1}#gio .shop button{padding-inline:9px}#gio .filters>*{width:100%}.wrap .line>*{max-width:100%}.wrap .bar,header .wrap.bar{height:auto;gap:10px}.wrap nav{gap:12px}.wrap .hero>.lunar-art{display:none}.wrap .panel{padding:14px}.write{gap:7px}.write .avatar{display:none}.wrap .filters{flex-wrap:wrap}.wrap .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}}
+W03END
+cat > resources/views/feed.blade.php <<'W03END'
+<section id="thaoluan">
+<h2>Thảo luận Toán rời rạc</h2>
+<form method="post" action="/discussions" class="panel">@csrf
+<div class="write"><span class="avatar" aria-hidden="true">{{ $account?'T':'?' }}</span><textarea name="body" aria-label="Tạo bài viết" placeholder="Bạn muốn hỏi gì hoặc chia sẻ bài giải nào?" minlength="5" maxlength="1000" required rows="2">{{ old('body') }}</textarea></div>
+<div class="publish"><button>Đăng bài</button></div></form>
+@php
+$likes=DB::table('discussion_likes')->whereIn('discussion_id',$posts->pluck('id'))->get()->groupBy('discussion_id');
+@endphp
+@forelse ($posts as $post)
+@php
+$thread=$replies[$post->id]??[];
+$hearts=$likes[$post->id]??collect();
+$liked=$account && $hearts->contains('account_id',$account->id);
+@endphp
+<article class="panel feed-item" id="post-{{ $post->id }}">
+<div class="who"><span class="avatar" aria-hidden="true">{{ $post->account_id?'T':'?' }}</span><div><strong>{{ $post->account_id?'Thành viên #'.$post->account_id:'Ẩn danh' }}</strong><time>{{ \Carbon\Carbon::parse($post->created_at,'UTC')->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</time></div></div>
+<p class="message">{{ $post->body }}</p>
+<div class="actions">
+@if($account)
+<form method="post" action="/discussions/{{ $post->id }}/like">@csrf<button aria-pressed="{{ $liked?'true':'false' }}">{{ $liked?'♥ Đã thích':'♡ Thích' }} · {{ $hearts->count() }}</button></form>
+@else
+<a href="/account" title="Đăng nhập để thích">♡ Thích · {{ $hearts->count() }}</a>
+@endif
+<a href="#reply-{{ $post->id }}">Bình luận · {{ count($thread) }}</a>
+</div>
+@foreach ($thread as $reply)
+<div class="comment"><span class="avatar" aria-hidden="true">T</span><div class="bubble"><strong>Thành viên #{{ $reply->account_id }}</strong><p>{{ $reply->body }}</p></div></div>
+@endforeach
+@if ($account)
+<form class="write" method="post" action="/discussions/{{ $post->id }}/reply">@csrf
+<input id="reply-{{ $post->id }}" name="body" aria-label="Viết bình luận" placeholder="Viết bình luận…" minlength="2" maxlength="1000" required><button>Gửi</button></form>
+@else
+<a id="reply-{{ $post->id }}" href="/account">Đăng nhập để bình luận</a>
+@endif
+</article>
+@empty
+<p class="muted">Chưa có bài thảo luận.</p>
+@endforelse
+</section>
+W03END
+cat > database/migrations/2026_12_13_000001_discussion_feed.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up(): void {
+  if(!Schema::hasColumn('discussions','account_id')) Schema::table('discussions',function($t){$t->foreignId('account_id')->nullable()->constrained('accounts')->nullOnDelete();});
+  Schema::create('discussion_likes',function($t){
+   $t->foreignId('discussion_id')->constrained('discussions')->cascadeOnDelete();
+   $t->foreignId('account_id')->constrained('accounts')->cascadeOnDelete();
+   $t->primary(['discussion_id','account_id']);
+  });
+ }
+ public function down(): void {
+  Schema::dropIfExists('discussion_likes');
+  Schema::table('discussions',fn($t)=>$t->dropConstrainedForeignId('account_id'));
+ }
+};
+W03END
+cat >> routes/web.php <<'W03END'
+
+Route::post('/discussions/{id}/like',function(Request $request,int $id){
+ $user=account($request);
+ abort_unless($user,403);
+ DB::transaction(function()use($id,$user){
+  abort_unless(DB::table('discussions')->where('id',$id)->lockForUpdate()->first(),404);
+  $key=['discussion_id'=>$id,'account_id'=>$user->id];
+  if(!DB::table('discussion_likes')->where($key)->delete()) DB::table('discussion_likes')->insert($key);
+ });
+ return redirect('/#post-'.$id);
+})->whereNumber('id');
+W03END
+sed -i '/^<section id="thaoluan"/,/^<\/section>/c@include('"'"'feed'"'"')' resources/views/market.blade.php && sed -i 's|href="/style.css[^"]*"|href="/style.css?v=feed3"|g' resources/views/*.blade.php && sed -i '/DB::table('"'"'discussions'"'"')->insert/s/insert(\[/insert(['"'"'account_id'"'"'=>account($request)?->id,/' routes/web.php && sed -i 's|redirect('"'"'/#thaoluan'"'"')|redirect('"'"'/#post-'"'"'.$id)|' routes/study.php && php -l routes/web.php && php -l routes/study.php && php -l database/migrations/2026_12_13_000001_discussion_feed.php
+W03BUILD
+
+RUN <<'W03LAYOUT'
+set -e
+cat >> public/style.css <<'W03END'
+
+main.wrap>small{display:block;line-height:1.6;margin:4px 4px 16px;overflow-wrap:anywhere}
+main.wrap .hero:has(.intro){border:1px solid var(--line);border-radius:24px;overflow:hidden;isolation:isolate}
+main.wrap .hero .intro{box-sizing:border-box;min-width:0}
+#gio .shop{padding:clamp(12px,1.65vw,22px);border:1px solid var(--line);border-radius:20px;background:color-mix(in srgb,var(--accent) 4%,var(--surface));margin:18px 0}
+#gio .shop h3{margin:0 0 14px;line-height:1.45}#gio .shop .line{margin:10px 0;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);gap:12px}
+#gio .shop .line label{line-height:1.55;padding:3px 0}#gio .shop p{margin:14px 3px 0;line-height:1.6}#gio .shop .line button[formnovalidate]{background:transparent;color:var(--ink);border:1px solid var(--line)}#gio .shop .line button[formnovalidate]:hover{background:color-mix(in srgb,#ed5570 16%,transparent)}
+#gio .shop+.shop{margin-top:20px}#gio>p strong{font-size:1.12em}#gio form[action='/checkout'] label{gap:9px}#gio .filters label{padding-block:5px}.wrap .notice{border-radius:12px;line-height:1.6}.wrap .panel h2{line-height:1.32;margin:3px 0 16px}.wrap .panel{padding:clamp(16px,2vw,26px)}
+#troly .reply{margin:18px 0 0;padding:16px;white-space:pre-line;border:1px solid var(--line);border-radius:15px;line-height:1.7;background:color-mix(in srgb,var(--accent) 5%,var(--surface))}#troly .samples{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 18px}#troly .samples button{color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:20px;padding:7px 13px;font-size:14px}#troly .samples button:hover{border-color:var(--accent)}
+@media(max-width:600px){main.wrap .hero:has(.intro){border-radius:18px}#gio.panel{padding:12px}#gio .shop{padding:10px}#gio .shop .line{padding:10px;gap:8px;grid-template-columns:minmax(0,1fr) auto auto}#gio .shop .line input[type=number]{width:100%;max-width:88px;padding:8px 4px}#gio .shop .line button{font-size:14px;padding:10px 8px}#gio .shop .line label{grid-column:1/-1}#gio .shop h3{margin:4px 3px 12px}}
+@media(max-width:360px){#gio .shop .line{grid-template-columns:1fr 1fr}#gio .shop .line input[type=number]{grid-column:1/-1;max-width:100%}}
+W03END
+cat > resources/views/tutor.blade.php <<'W03END'
+<section class="panel" id="troly"><h2>Trợ lý Toán rời rạc</h2>
+@if ($account?->role === 'buyer' && config('study.key'))
+<p class="muted">AI OpenAI · Câu hỏi sẽ được gửi đến OpenAI.</p>
+<form class="add" action="/study/ask" method="post">@csrf
+<label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" name="question" maxlength="800" rows="3" required></textarea><button>Hỏi trợ lý AI</button></form>
+@if (session('study_answer'))<p class="reply" role="status">{{ session('study_answer') }}</p>@endif
+@else
+<p class="muted" id="engine">Tra cứu trên thiết bị · Chọn chủ đề hoặc nhập câu hỏi. Không dùng AI tạo sinh trong chế độ tra cứu.</p>
+<div class="samples"><button type="button">Chia hết và bắc cầu</button><button type="button">Chỉnh hợp và tổ hợp</button><button type="button">Đường đi Euler</button><button type="button">Quy nạp</button></div>
+<form class="add" id="localTutor"><label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" maxlength="800" rows="3" required placeholder="Vì sao quan hệ chia hết có tính bắc cầu?"></textarea><button id="askLocal" disabled>Tra cứu lời giải</button></form>
+<div class="reply" role="status" id="answer" hidden></div>
+<script src="/tutor-w03.js" defer></script>
+@endif
+</section>
+W03END
+cat > public/tutor-w03.js <<'W03END'
+(()=>{
+const by=id=>document.getElementById(id),q=by('question'),out=by('answer'),btn=by('askLocal'),form=by('localTutor');
+const notes=[
+['chia het|bac cau','Quan hệ chia hết có tính bắc cầu.\n1. Nếu a | b (b chia hết cho a), ta có b = ak với k nguyên.\n2. Nếu b | c thì c = bm với m nguyên.\n3. Thay b vào, c = a(km). Vì km nguyên nên a | c.\nVí dụ 2 | 6 và 6 | 18 nên 2 | 18.'],
+['to hop|chinh hop|hoan vi','Hãy xét việc đổi thứ tự có tạo ra kết quả mới không. Với n phần tử phân biệt, chọn k phần tử không lặp.\n• Không xét thứ tự dùng C(n,k) = n! / (k!(n−k)!).\n• Có xét thứ tự dùng A(n,k) = n! / (n−k)!.\n• Xếp cả n phần tử có n! hoán vị.\nVí dụ chọn 2 trong 5 bạn có 10 cách, còn chọn lớp trưởng và lớp phó có 20 cách.'],
+['euler','Với đồ thị vô hướng, bỏ các đỉnh cô lập rồi kiểm tra liên thông. Nếu có cạnh và phần còn lại liên thông, hãy đếm số đỉnh bậc lẻ.\n• 0 đỉnh lẻ có chu trình Euler.\n• 2 đỉnh lẻ có đường đi Euler mở từ đỉnh lẻ này đến đỉnh lẻ kia.\n• Nhiều hơn 2 thì không có đường đi qua mỗi cạnh đúng một lần.'],
+['quy nap','Chứng minh 1 + … + n = n(n+1)/2 với n ≥ 1.\n1. Cơ sở n = 1 cho hai vế bằng 1.\n2. Giả sử công thức đúng với k ≥ 1.\n3. Thêm k+1 vào tổng, được k(k+1)/2 + (k+1) = (k+1)(k+2)/2. Đây là công thức tại k+1.'],
+['phan xa|doi xung|tuong duong|quan he','Một quan hệ tương đương cần ba tính chất.\n• Phản xạ, mọi a đều có aRa.\n• Đối xứng, nếu aRb thì bRa.\n• Bắc cầu, nếu aRb và bRc thì aRc.\nVí dụ cùng số dư khi chia cho 3 là quan hệ tương đương.'],
+['menh de|chan tri|keo theo|logic','Với n biến mệnh đề, bảng chân trị có 2ⁿ dòng. Liệt kê các tổ hợp đúng sai rồi tính từng biểu thức con. Mệnh đề P ⇒ Q tương đương ¬P ∨ Q, chỉ sai khi P đúng và Q sai.'],
+['tap hop|giao hop|bao ham','Với hai tập hữu hạn, |A ∪ B| = |A| + |B| − |A ∩ B|. Phải trừ phần giao vì đã đếm hai lần. Ví dụ 12 bạn học C, 8 bạn học Java, 5 bạn học cả hai thì có 15 bạn học ít nhất một môn.'],
+['do thi|bac dinh|cay khung','Trong đồ thị vô hướng, tổng bậc các đỉnh bằng hai lần số cạnh vì mỗi cạnh có hai đầu mút. Khuyên đóng góp 2 vào bậc. Ví dụ tam giác có tổng bậc 6 và 3 cạnh.'],
+['dirichlet|chuong bo cau','Nếu phân n vật vào k hộp với k > 0 thì có ít nhất một hộp chứa từ ⌈n/k⌉ vật trở lên. Ví dụ 13 người và 12 tháng sinh thì có ít nhất 2 người cùng tháng sinh.']];
+function lookup(s){const text=' '+s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]+/g,' ')+' ';const hit=notes.find(([keys])=>keys.split('|').some(k=>text.includes(' '+k+' ')));return 'Tra cứu cục bộ · Kiến thức liên quan\n\n'+(hit?hit[1]:'Chưa có bài khớp. Hãy thử một chủ đề phía trên hoặc nhập từ khóa như tập hợp, logic, đồ thị, quan hệ hay Dirichlet.');}
+let model=null;btn.disabled=false;
+async function setup(){try{if(!window.LanguageModel||await LanguageModel.availability()!=='available')return;model=await LanguageModel.create({initialPrompts:[{role:'system',content:'Bạn là trợ giảng Toán rời rạc. Chỉ trả lời câu hỏi môn này bằng tiếng Việt, từng bước và ví dụ ngắn. Nếu không biết hãy nói rõ.'}]});by('engine').textContent='AI trên thiết bị · Câu hỏi được xử lý ngay trong trình duyệt.';btn.textContent='Hỏi trợ lý AI';}catch{}}setup();
+form.onsubmit=async e=>{e.preventDefault();const s=q.value.trim();if(!s)return;out.hidden=false;btn.disabled=true;out.textContent='Đang tìm lời giải…';try{out.textContent=model?'AI trên thiết bị · Hãy kiểm tra lại kết quả.\n\n'+await model.prompt(s):lookup(s);}catch{out.textContent=lookup(s);}finally{btn.disabled=false;}};
+document.querySelectorAll('#troly .samples button').forEach(b=>b.onclick=()=>{if(btn.disabled)return;q.value=b.textContent;form.requestSubmit();});
+})();
+W03END
+sed -i '/^<section class="panel" id="troly"/,/^<\/section>/c@include('"'"'tutor'"'"')' resources/views/study.blade.php
+sed -i 's|style.css?v=feed3|style.css?v=frame4|g' resources/views/*.blade.php
+grep -q "@include('tutor')" resources/views/study.blade.php
+W03LAYOUT
+
+RUN <<'W03DOCK'
+set -e
+cat >> public/style.css <<'W03END'
+
+#hlDock{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));right:16px;z-index:1000;display:flex;align-items:flex-end;gap:12px;pointer-events:none}#hlDock>*{pointer-events:auto}#hlDock [hidden]{display:none!important}.hlRail{display:grid;gap:10px}.hlRail button{border-radius:50%;width:52px;height:52px;display:grid;place-items:center;padding:0;background:var(--surface);color:var(--accent);border:1px solid var(--line);box-shadow:0 4px 18px #03152336}.hlRail button:last-child,.hlRail button[aria-expanded=true]{background:var(--accent);color:var(--button-ink)}.hlRail button:hover{transform:translateY(-2px)}#hlPanel{width:min(408px,calc(100vw - 100px));height:min(570px,calc(100dvh - 48px));border-radius:20px;border:1px solid var(--line);background:var(--surface);box-shadow:0 10px 42px #03152344;overflow:hidden;display:flex;flex-direction:column}.hlTop{display:flex;align-items:center;border-bottom:1px solid var(--line);padding:9px 12px 9px 18px;gap:4px}.hlTop strong{flex:1}.hlTop button,.hlTop a{display:grid;place-items:center;background:transparent;color:var(--accent);padding:0;width:34px;height:34px;font-size:23px;cursor:pointer}#hlFrames{flex:1;min-height:0}#hlFrames iframe{display:block;width:100%;height:100%;border:none}.mini header,.mini #hlDock,.mini #thaoluan h2,.mini #troly h2{display:none!important}html.mini main.wrap{padding:12px;margin:0;width:100%}.mini #thaoluan,.mini #troly{margin:0}.mini #thaoluan .panel,.mini #troly.panel{padding:12px}.mini .actions{font-size:14px}.mini .actions button{font-size:14px}.hlTabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.hlTabs a{padding:10px 16px;border-radius:24px;border:1px solid var(--line)}.hlTabs a.active{background:var(--accent);color:var(--button-ink)}.hlUpdate{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.hlUpdate strong{color:var(--accent)}main.wrap{padding-bottom:140px}#hlRec{margin:28px 0}.hlPage{max-width:760px;margin:auto}.hlPage #thaoluan{margin:0 auto}header .bar nav{display:flex;flex-wrap:wrap;gap:16px}
+@media(max-width:720px){#hlDock{right:10px;bottom:12px;flex-direction:column;gap:8px}.hlRail{display:flex}.hlRail button{height:44px;width:44px}#hlPanel{width:calc(100vw - 20px);height:min(570px,calc(100dvh - 84px))}header .bar nav{gap:8px 14px;font-size:14px}main.wrap{padding-bottom:90px}}
+W03END
+cat > public/hl-dock.js <<'W03END'
+(()=>{
+const id=s=>document.getElementById(s),box=id('hlPanel'),buttons=[...document.querySelectorAll('[data-chat]')];let current;
+function minimize(){box.hidden=true;buttons.forEach(b=>b.setAttribute('aria-expanded','false'));current?.focus({preventScroll:true})}
+id('hlMin').onclick=minimize;id('hlClose').onclick=()=>{id('frame-'+current.dataset.chat)?.remove();minimize()};
+buttons.forEach(b=>b.onclick=()=>{if(current===b&&!box.hidden)return minimize();current=b;let key=b.dataset.chat,title=b.getAttribute('aria-label');buttons.forEach(t=>t.setAttribute('aria-expanded',String(t===b)));id('hlTitle').textContent=title;id('hlOpen').href='/'+key;let f=id('frame-'+key);if(!f){f=document.createElement('iframe');f.id='frame-'+key;f.title=title;f.src='/'+key;id('hlFrames').append(f)}for(const el of id('hlFrames').children)el.hidden=el!==f;box.hidden=false});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden)minimize()});
+if(location.pathname==='/'&&location.hash==='#thaoluan')buttons[0].click();if(location.pathname==='/'&&location.hash==='#gio')location.replace('/cart');
+})();
+W03END
+cat > resources/views/hlnav.blade.php <<'W03END'
+<header><div class="wrap bar"><a class="brand" href="/">Học Liệu<span>.</span></a><nav><a href="/#hoclieu">Cửa hàng</a><a href="/study">Góc học tập</a><a href="/cart">Giỏ hàng @if(array_sum(session('cart',[])))({{ array_sum(session('cart',[])) }})@endif</a><a href="/notifications">Thông báo</a><a href="/account">{{ $account ? 'Tài khoản' : 'Đăng nhập' }}</a></nav>@include('partials.theme')</div></header>
+W03END
+cat > resources/views/hldock.blade.php <<'W03END'
+<aside id="hlDock" aria-label="Trao đổi và học tập">
+<div id="hlPanel" hidden><div class="hlTop"><strong id="hlTitle"></strong><a id="hlOpen" aria-label="Mở trang riêng" title="Mở trang riêng">↗</a><button type="button" aria-label="Thu nhỏ" id="hlMin">−</button><button type="button" aria-label="Đóng" id="hlClose">×</button></div><div id="hlFrames"></div></div>
+<div class="hlRail"><button type="button" data-chat="discussion" aria-label="Thảo luận" title="Thảo luận" aria-expanded="false"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11Z"/><path d="M7 10h10M7 14h6"/></svg></button><button type="button" data-chat="assistant" aria-label="Trợ lý" title="Trợ lý" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 1v8M15 5h8"/></svg></button></div></aside>
+<script src="/hl-dock.js" defer></script>
+W03END
+cat > resources/views/hlinbox.blade.php <<'W03END'
+<h1>Thông báo</h1>
+<nav class="hlTabs"><a class="{{ request()->boolean('saved')?'':'active' }}" href="/notifications">Cập nhật</a><a class="{{ request()->boolean('saved')?'active':'' }}" href="/notifications?saved=1">♡ Yêu thích ({{ count($favorites) }})</a></nav>
+@if(!$account)
+<section class="panel"><a href="/account">Đăng nhập để xem thông báo và sản phẩm yêu thích</a></section>
+@elseif(request()->boolean('saved'))
+@php
+$products=$products->only($favorites);
+@endphp
+@if($products->isEmpty())
+<p class="panel">Bạn chưa lưu sản phẩm nào. <a href="/#hoclieu">Xem học liệu</a></p>
+@else
+@include('hlcards')
+@endif
+@else
+@php
+$states=['paid'=>'Đã thanh toán','pending'=>'Chờ thanh toán','cancelled'=>'Đã hủy','placed_demo'=>'Chờ đóng gói','packing'=>'Đang đóng gói','shipped'=>'Đã gửi','delivered'=>'Đã giao'];
+$updates=DB::table('shop_orders as s')->join('orders as o','o.id','=','s.order_id')->where('o.account_id',$account->id)->select('s.*')->orderByDesc('s.id')->limit(40)->get();
+$responses=DB::table('discussion_replies as r')->join('discussions as d','d.id','=','r.discussion_id')->where('d.account_id',$account->id)->where('r.account_id','<>',$account->id)->select('r.*')->orderByDesc('r.id')->limit(15)->get();
+@endphp
+<h2>Trạng thái đơn hàng</h2>
+@forelse($updates as $u)
+<a class="panel hlUpdate" href="/account"><span>Đơn #{{ $u->order_id }} · {{ $u->shop_name }}</span><strong>{{ $states[$u->status]??$u->status }}</strong></a>
+@empty
+<p class="panel">Chưa có cập nhật đơn hàng.</p>
+@endforelse
+<h2>Phản hồi thảo luận</h2>
+@forelse($responses as $r)
+<a class="panel hlUpdate" href="/discussion?thread={{ $r->discussion_id }}#post-{{ $r->discussion_id }}"><strong>Thành viên #{{ $r->account_id }} đã bình luận</strong><span>{{ Illuminate\Support\Str::limit($r->body,120) }}</span></a>
+@empty
+<p class="panel">Chưa có bình luận mới.</p>
+@endforelse
+<script>document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.querySelector('#hlPanel')?.hidden)location.reload()})</script>
+@endif
+W03END
+cat > /tmp/split.php <<'W03END'
+<?php
+function cut5($s,$a,$b){$i=strpos($s,$a);$j=strpos($s,$b,$i);if($i===false||$j===false)throw new Exception($a);return substr($s,$i,$j-$i);}
+$dir='resources/views/';$f=$dir.'market.blade.php';$s=file_get_contents($f);
+$cards=cut5($s,'<div class="{{ request(\'product_id\')','</section>');
+file_put_contents($dir.'hlcards.blade.php',$cards);
+$home=cut5($s,'<section class="hero"','<section id="gio"');
+$cart=cut5($s,'<section id="gio"',"@include('feed')");
+$cart=str_replace('/#gio','/cart',$cart);
+$pages=<<<'BLADE'
+@if(request()->is('cart'))
+@if ($errors->any())<div class="notice" role="alert">{{ $errors->first() }}</div>@endif
+%%cart%%
+@php
+$items=collect($cart)->flatMap(fn($shop)=>$shop['items'])->pluck('variant');
+$skip=$items->pluck('product_id')->merge(DB::table('variants')->whereIn('id',array_keys(session('cart',[])))->pluck('product_id'))->all();
+$products=$products->except($skip)->filter(fn($v)=>$v->sum('stock')>0)->sortByDesc(fn($v)=>$items->pluck('course')->contains($v->first()->course)?1:0)->take(4);
+@endphp
+@if($products->isNotEmpty())
+<section id="hlRec"><h2>Gợi ý cho bạn</h2>
+@include('hlcards')
+</section>
+@endif
+@elseif(request()->is('notifications'))
+@include('hlinbox')
+@elseif(request()->is('discussion')||request()->is('assistant'))
+<div class="hlPage">
+@if ($errors->any())<p class="notice" role="alert">{{ $errors->first() }}</p>@endif
+@if(request()->is('discussion'))
+@include('feed')
+@else
+@include('tutor')
+@endif
+</div>
+@else
+%%home%%
+@endif
+BLADE;
+$s=substr($s,0,strpos($s,'<section class="hero"')).str_replace(['%%cart%%','%%home%%'],[$cart,$home],$pages)."\n</main>\n<footer class=\"wrap\">Học Liệu · W03</footer>\n</body></html>";
+$s=str_replace('<small>',"@unless(request()->is('discussion','assistant'))\n<small>",$s);
+$s=str_replace('</small>',"</small>\n@endunless",$s);
+$s=str_replace('Học Phần | Sàn học liệu',"{{ ['cart'=>'Giỏ hàng','notifications'=>'Thông báo','discussion'=>'Thảo luận','assistant'=>'Trợ lý'][request()->path()]??'Sàn học liệu' }} · Học Liệu",$s);
+file_put_contents($f,$s);
+foreach(['account','study','market'] as $name){
+ $file=$dir.$name.'.blade.php';$s=file_get_contents($file);
+ $s=preg_replace('~<header>.*?</header>~s',"@include('hlnav')\n",$s);
+ $s=str_replace(['Học Phần','style.css?v=frame4','</body>','</head>'],['Học Liệu','style.css?v=dock5',"\n@include('hldock')\n</body>",'<script>if(self!==top)document.documentElement.classList.add("mini")</script></head>'],$s);
+ if($name==='study')$s=str_replace("@include('tutor')",'<a href="/assistant" class="button">Mở trợ lý Toán rời rạc ↗</a>',$s);
+ file_put_contents($file,$s);
+}
+$r=file_get_contents('routes/web.php');
+$r=str_replace("Route::get('/', function (Request \$request, Checkout \$checkout) {", <<<'PHP5'
+$hlPage = function (Request $request, Checkout $checkout) {
+    if($request->is('/')&&$request->boolean('saved'))return redirect('/notifications?saved=1');
+    if($request->is('/')&&$request->filled('buy'))return redirect('/cart?buy='.$request->integer('buy'));
+PHP5,$r);
+$r=preg_replace('~\n\}\);\s*Route::post\(\x27/cart\x27,~',"\n};\nforeach(['/','/cart','/discussion','/assistant','/notifications'] as \$path)Route::get(\$path,\$hlPage);\nRoute::post('/cart',",$r,1);
+$r=str_replace(["if(\$request->boolean('saved'))","'/?buy=","'/#gio","'/#don","'/#thaoluan","'/#post-"],["if(false)","'/cart?buy=","'/cart#gio","'/cart#don","'/discussion#thaoluan","'/discussion#post-"],$r);
+$r=preg_replace('~^    if\(false\).*favorites.*$~m','',$r);
+$r=str_replace("DB::table('discussions')->latest()->limit(20)","DB::table('discussions')->when(\$request->integer('thread'),fn(\$query,\$id)=>\$query->where('id',\$id))->latest()->limit(20)",$r);
+if(!str_contains($r,'$hlPage = function')||!str_contains($r,'Route::get($path,$hlPage)'))throw new Exception('route');
+file_put_contents('routes/web.php',$r);
+$file='routes/study.php';file_put_contents($file,str_replace(['/study#troly','/#post-'],['/assistant#troly','/discussion#post-'],file_get_contents($file)));
+$file=$dir.'feed.blade.php';file_put_contents($file,str_replace('href="/account"','target="_top" href="/account"',file_get_contents($file)));
+W03END
+php /tmp/split.php
+php -l routes/web.php
+php -l routes/study.php
+rm /tmp/split.php
+W03DOCK
+
+RUN <<'SHOP6'
+set -e
+cat >> public/style.css <<'W03END'
+
+.mall{background:linear-gradient(112deg,#062739,#075467 70%,#08616d);color:#f4fdff;border-bottom:0;position:relative;box-shadow:0 4px 20px #03152414}.mall .wrap{padding:0 28px 17px}.mall a,.mall .brand,.mall label{color:#f3fcff}.mall svg{flex-shrink:0}.mall a{display:inline-flex;align-items:center;gap:6px;text-decoration:none}.mall a:hover{color:#affaff}.utility,.mallRow,.mallSearch,.mallFilter,.info6{display:flex;align-items:center}.utility{gap:20px;font-size:14px;min-height:46px;flex-wrap:wrap}.utility a:nth-child(3){margin-left:auto}.utility .theme-picker{display:flex;align-items:center;gap:7px}.utility select{padding:4px 7px;font-size:13px;border-radius:8px;min-height:0;height:30px}.mallRow{gap:32px;margin-top:6px}.mall .brand{font-size:27px;white-space:nowrap;letter-spacing:-1px}.mall .brand span{color:#7ffff4;margin-left:-5px}.mall .brand svg{color:#8af6ee;margin-right:5px}.mallSearch{flex:1;min-width:0;border-radius:13px;background:white;padding:4px;box-shadow:0 3px 14px #00182520}.mallSearch:focus-within{outline:3px solid #6ee8eb}.mall .mallSearch input[type=search]{flex:1;background:white!important;border:0;color:#112b38!important;outline:0;min-width:0;width:100%;padding:9px 14px;box-shadow:none;font-size:16px}.mallSearch input::placeholder{color:#607785}.mallSearch button{border-radius:10px;background:#007789;color:white;width:64px;height:40px;display:grid;place-content:center}.basket{font-weight:650}.basket b{background:#ffcf97;color:#492809;border-radius:30px;font-size:13px;min-width:22px;padding:2px 6px;text-align:center}
+.wrap .shortcuts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;background:var(--surface);border-radius:20px;border:1px solid var(--line);padding:16px 8px;margin:18px 0 28px}.shortcuts a{display:grid;justify-items:center;gap:8px;color:var(--ink);font-size:15px;font-weight:650;text-decoration:none;text-align:center}.shortcuts span{width:50px;height:50px;border-radius:17px;display:grid;place-items:center;transition:transform .2s ease}.shortcuts a:hover span{transform:translateY(-4px) rotate(-5deg)}.course-links a{border-radius:30px;padding:8px 18px}.course-links a[aria-current=true]{background:var(--accent);color:var(--button-ink)}.section-head h2,#hlRec h2{padding-left:13px;border-left:5px solid var(--accent);line-height:1.15;margin:8px 0}.section-head>span{color:var(--muted);font-size:14px}.mallFilter{background:var(--surface);border:1px solid var(--line);padding:12px;gap:10px;flex-wrap:wrap;border-radius:16px;margin:14px 0 20px}.mallFilter select,.mallFilter button{padding:9px 14px}.mallFilter a{font-size:14px;text-decoration:underline;text-underline-offset:4px;margin:0 6px}.mallFilter strong{margin-right:auto;overflow-wrap:anywhere}.visual6{display:block;position:relative}.visual6 .cover{overflow:hidden;border-radius:0}.kind6{position:absolute;top:12px;left:0;color:white;background:#075c6fef;padding:5px 11px;border-radius:0 9px 9px 0;font-size:12px;font-weight:700;box-shadow:0 2px 8px #001a301c}.grid .card{border-radius:19px;overflow:hidden;transition:transform .2s,box-shadow .2s;box-shadow:0 5px 18px #02162709}.grid .card:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 10px 26px #031d311c}.grid .cover .textbook{transition:transform .25s}.grid .visual6:hover .textbook{transform:scale(1.045)}.grid .body .muted{font-size:13px;display:inline-flex;align-items:center;gap:6px;text-decoration:none}.grid .body h3{font-size:18px;line-height:1.32;margin:9px 0 4px}.grid .body .price{color:var(--accent);font-size:21px;font-weight:800;margin:8px 0}.grid .body>a:not(.muted){font-size:14px;text-decoration:none;color:var(--accent)}.info6{justify-content:space-between;color:var(--muted);font-size:13px;margin:4px 0 13px}.info6 span:last-child{border:1px solid var(--line);border-radius:12px;padding:2px 8px}.grid .body .add button{display:flex;align-items:center;justify-content:center;gap:8px}.hlUpdate{border-left:4px solid var(--accent);text-decoration:none}.hlUpdate strong{background:color-mix(in srgb,var(--accent) 10%,transparent);padding:6px 12px;border-radius:18px}#gio>p:has(strong){background:color-mix(in srgb,var(--accent) 9%,transparent);padding:15px 18px;border-radius:13px;text-align:right;color:var(--accent)}#gio .shop h3{display:flex;align-items:center;gap:8px}#gio .shop h3 svg{color:var(--accent)}.mini footer{display:none}
+@media(max-width:880px){.mallRow{flex-wrap:wrap;gap:12px;justify-content:space-between}.mallSearch{order:3;flex:1 0 100%}.utility{gap:10px 16px;padding:8px 0}.utility a:nth-child(3){margin-left:0}.mall .wrap{padding:0 16px 14px}.utility .theme-picker{margin-left:auto}.mall .brand{font-size:23px}.mall .basket{font-size:14px}.wrap .shortcuts{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:17px}.shortcuts a{font-size:14px}.mallSearch button{width:46px}.mall .mallSearch input[type=search]{font-size:14px;padding:9px}.mallFilter select{flex:1 1 145px}.mallFilter strong{flex-basis:100%}}
+@media(max-width:520px){.utility{font-size:13px;gap:10px;justify-content:space-between}.utility .theme-picker{margin-left:0}.mall .brand svg{width:25px}.mall .basket{gap:4px}.shortcuts a{font-size:13px}.mallFilter select{flex-basis:100%}.mallFilter button{flex:1}.mall .wrap{padding-inline:12px}.mallRow{gap:8px}.mall .brand{font-size:21px}.wrap .shortcuts{padding-inline:4px;gap:13px 2px}}
+@media(prefers-reduced-motion:reduce){.grid .card:hover,.shortcuts a:hover span,.grid .visual6:hover .textbook{transform:none}}
+
+W03END
+cat > resources/views/hlnav.blade.php <<'W03END'
+<header class="mall"><div class="wrap">
+<div class="utility"><a href="/#hoclieu">Cửa hàng</a><a href="/study">Góc học tập</a><a href="/notifications"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 3 4 0"/></svg>Thông báo</a><a href="/account"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/></svg>{{ $account ? 'Tài khoản' : 'Đăng nhập' }}</a>@include('partials.theme')</div>
+<div class="mallRow"><a class="brand" href="/"><svg aria-hidden="true" width="33" height="33" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg>Học Liệu<span>.</span></a>
+<form class="mallSearch" action="/#hoclieu" method="get" role="search"><input type="search" name="q" value="{{ request('q') }}" maxlength="80" aria-label="Tìm học liệu" placeholder="Tìm giáo trình, sách tham khảo, học cụ…"><button aria-label="Tìm kiếm"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg></button></form>
+<a class="basket" href="/cart"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 3h3l3 13h11l3-10H6M10 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0M20 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>Giỏ hàng <b>{{ array_sum(session('cart',[])) }}</b></a></div></div></header>
+W03END
+cat > resources/views/quick6.blade.php <<'W03END'
+<nav class="shortcuts" aria-label="Khám phá nhanh"><a href="/?kind=Giáo%20trình#hoclieu"><span style="color:#007e95;background:#dbf6fa"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg></span>Giáo trình</a><a href="/?kind=Tham%20khảo#hoclieu"><span style="color:#7751c3;background:#eee7ff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>Tham khảo</a><a href="/?kind=Học%20cụ#hoclieu"><span style="color:#bc5123;background:#ffebdb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M5 15l4 4"/></svg></span>Học cụ</a><a href="/study#lop"><span style="color:#127c59;background:#dff8eb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l10-5 10 5-10 5zM6 10v6q6 6 12 0v-6M22 8v9"/></svg></span>Lớp online</a><a href="/discussion"><span style="color:#355fc1;background:#e3edff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></span>Thảo luận</a><a href="/notifications?saved=1"><span style="color:#c73c6d;background:#ffe4ef"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21L3 12C-2 4 7 0 12 6c5-6 14-2 9 6z"/></svg></span>Yêu thích</a></nav>
+W03END
+cat > /tmp/visual6 <<'W03END'
+<a class="visual6" href="/?product_id={{ $product->product_id }}#hoclieu" aria-label="Xem {{ $product->name }}">
+@include('partials.cover')
+<span class="kind6">{{ $product->kind }}</span></a>
+W03END
+cat > /tmp/rating6 <<'W03END'
+<div class="info6"><span>{{ $variants->count() }} phiên bản</span><span>{{ $variants->sum('stock')?'Còn hàng':'Hết hàng' }}</span></div>
+W03END
+cat > /tmp/filter6 <<'W03END'
+<form class="mallFilter" method="get" action="/#hoclieu">
+@foreach(['course','shop_id','q'] as $field)
+@if(request()->filled($field))<input type="hidden" name="{{ $field }}" value="{{ request($field) }}">@endif
+@endforeach
+@if(request()->filled('q'))<strong>Kết quả cho “{{ request('q') }}”</strong>@endif
+<select name="kind" aria-label="Loại học liệu"><option value="">Tất cả loại</option>
+@foreach (['Giáo trình','Tham khảo','Học cụ'] as $kind)
+<option @selected(request('kind') === $kind)>{{ $kind }}</option>
+@endforeach
+</select><select aria-label="Sắp xếp" name="sort"><option value="">Gợi ý</option><option value="low" @selected(request('sort')==='low')>Giá thấp đến cao</option><option value="high" @selected(request('sort')==='high')>Giá cao đến thấp</option><option value="new" @selected(request('sort')==='new')>Mới nhất</option></select><button>Lọc</button><a href="/#hoclieu">Xóa lọc</a></form>
+@php
+$products=match(request('sort')){'low'=>$products->sortBy(fn($v)=>$v->min('price')),'high'=>$products->sortByDesc(fn($v)=>$v->min('price')),'new'=>$products->sortKeysDesc(),default=>$products};
+@endphp
+
+W03END
+cat > /tmp/shop6.php <<'W03END'
+<?php
+$d='resources/views/';
+foreach(['market','hlcards'] as $name){
+$f=$d.$name.'.blade.php';$s=file_get_contents($f);
+if($name==='market'){
+$a=strpos($s,'<form class="filters" method="get"');$b=strpos($s,'</form>',$a);if($a===false||$b===false)throw new Exception('filters');
+$s=substr($s,0,$a).file_get_contents('/tmp/filter6').substr($s,$b+7);
+$s=str_replace('<div class="course-links">',"\n@include('quick6')\n<div class=\"course-links\">",$s);
+$s=str_replace('<div class="shop"><h3>','<div class="shop"><h3><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11v10h16V11M5 3h14l3 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1zM10 21v-6h4v6"/></svg>',$s);
+$s=str_replace('<a href="/#hoclieu">Tất cả</a>','<a aria-current="{{ !request()->filled(\'course\')?\'true\':\'false\' }}" href="/#hoclieu">Tất cả</a>',$s);
+$s=str_replace('<a href="/?course=', '<a aria-current="{{ request(\'course\')===$course?\'true\':\'false\' }}" href="/?course=', $s);
+}
+$s=str_replace("@include('partials.cover')",file_get_contents('/tmp/visual6'),$s);
+$s=str_replace('<form method="post" action="/cart" class="add">',file_get_contents('/tmp/rating6').'<form method="post" action="/cart" class="add">',$s);
+$s=str_replace('>Thêm vào giỏ</button>','><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 3h3l3 13h11l3-10H6M10 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0M20 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>Thêm vào giỏ</button>',$s);
+$s=str_replace('>{{ $product->shop }}</a>','><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11v10h16V11M5 3h14l3 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1zM10 21v-6h4v6"/></svg>{{ $product->shop }}</a>',$s);
+file_put_contents($f,$s);
+}
+W03END
+php /tmp/shop6.php
+sed -i 's/style.css?v=dock5/style.css?v=shop6/g' resources/views/*.blade.php
+rm /tmp/shop6.php /tmp/visual6 /tmp/rating6 /tmp/filter6
+SHOP6
+
+RUN echo 'html:root[data-phase] body header.mall{background:linear-gradient(112deg,#062739,#075467 70%,#08616d)!important;color:#f3fcff}html:root[data-phase]:not([data-phase=night]) body header.mall{background:linear-gradient(115deg,#064959,#006477 70%,#006070)!important}.mall .brand span{color:#98fff7!important}.mall .utility select{background:#fff!important;color:#123344!important}.wrap #hoclieu .grid,.wrap #hlRec .grid,.wrap:has(.hlTabs) .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))}' >> public/style.css && sed -i 's/style.css?v=shop6/style.css?v=shop7/g' resources/views/*.blade.php
+
+RUN <<'EXCHANGE8'
+set -e
+cat > resources/views/quick6.blade.php <<'W03END'
+<nav class="shortcuts" aria-label="Khám phá nhanh"><a href="/?kind=Giáo%20trình#hoclieu"><span style="color:#007e95;background:#dbf6fa"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg></span>Giáo trình</a><a href="/?kind=Tham%20khảo#hoclieu"><span style="color:#7751c3;background:#eee7ff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>Tham khảo</a><a href="/?kind=Học%20cụ#hoclieu"><span style="color:#bc5123;background:#ffebdb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M5 15l4 4"/></svg></span>Học cụ</a><a href="/study#lop"><span style="color:#127c59;background:#dff8eb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l10-5 10 5-10 5zM6 10v6q6 6 12 0v-6M22 8v9"/></svg></span>Lớp online</a><a href="/discussion"><span style="color:#355fc1;background:#e3edff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></span>Thảo luận</a><a href="/exchange"><span style="color:#b33464;background:#ffe4ef"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg></span>Trao đổi tài liệu và đồ dùng</a></nav>
+W03END
+cat > resources/views/exchange.blade.php <<'W03END'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trao đổi tài liệu và đồ dùng · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css?v=exchange8"></head><body>
+@include('hlnav')
+<main class="wrap exchange8">
+<section class="panel intro8"><div><small>HỌC LIỆU · CỘNG ĐỒNG SINH VIÊN</small><h1>Trao đổi tài liệu và đồ dùng</h1><p>Chia sẻ giáo trình, tìm học cụ và thỏa thuận trực tiếp với bạn học.</p></div>
+@if(!$account)<a class="button" href="/account">Đăng nhập để đăng tin</a>@endif
+</section>
+@if(session('notice'))<p class="notice" role="status">{{ session('notice') }}</p>@endif
+@if($errors->any())<p class="notice" role="alert">{{ $errors->first() }}</p>@endif
+@if($account)
+<details class="panel" @if($errors->has('title')||$errors->has('body')) open @endif><summary>＋ Đăng tin trao đổi</summary>
+<form action="/exchange" method="post" class="add">@csrf
+<label>Loại vật phẩm<select name="kind"><option>Tài liệu</option><option @selected(old('kind')==='Đồ dùng')>Đồ dùng</option></select></label>
+<label>Tiêu đề<input name="title" required maxlength="100" value="{{ old('title') }}" placeholder="Ví dụ: Đổi giáo trình Toán rời rạc lấy máy tính cầm tay"></label>
+<label>Nội dung công khai<textarea name="body" minlength="5" maxlength="1000" rows="3" required placeholder="Mô tả tình trạng, món muốn đổi và khu vực gặp. Không ghi số điện thoại hay địa chỉ nhà.">{{ old('body') }}</textarea></label><button>Đăng tin</button></form></details>
+@endif
+<nav class="hlTabs"><a href="/exchange" class="{{ !request()->hasAny(['mine','inbox'])?'active':'' }}">Tất cả tin</a>
+@if($account)<a href="/exchange?mine=1" class="{{ request()->boolean('mine')?'active':'' }}">Tin của tôi</a><a href="/exchange?inbox=1" class="{{ request()->boolean('inbox')?'active':'' }}">Tin nhắn ({{ $notes->count() }})</a>@endif</nav>
+@if($account && request()->boolean('inbox'))
+@forelse($notes as $conversation)
+@php($last=$conversation->first())
+@php($peer=$last->sender==$account->id?$last->recipient:$last->sender)
+<section class="panel"><h3>{{ $last->title }} · Thành viên #{{ $peer }}</h3>
+@foreach($conversation->reverse() as $n)
+<p class="bubble"><strong>{{ $n->sender==$account->id?'Bạn':'Thành viên #'.$peer }}</strong> · {{ $n->body }}</p>
+@endforeach
+@if(!$last->closed)
+<form class="write" method="post" action="/exchange/{{ $last->post_id }}/send">@csrf<input type="hidden" name="peer" value="{{ $peer }}"><input name="message" maxlength="600" required placeholder="Viết tin nhắn" aria-label="Trả lời"><button>Gửi</button></form>
+@else<p>Đã kết thúc</p>@endif</section>
+@empty<p class="panel">Bạn chưa có tin nhắn trao đổi.</p>@endforelse
+@else
+<form action="/exchange" class="mallFilter">
+@if(request()->boolean('mine'))<input type="hidden" name="mine" value="1">@endif
+<input name="q" aria-label="Tìm tin" placeholder="Tìm theo tên tài liệu, đồ dùng…" maxlength="100" value="{{ request('q') }}"><select name="kind" aria-label="Phân loại"><option value="">Tất cả loại</option><option @selected(request('kind')==='Tài liệu')>Tài liệu</option><option @selected(request('kind')==='Đồ dùng')>Đồ dùng</option></select><button>Tìm tin</button></form>
+<div class="ads8">
+@forelse($ads as $ad)
+<article class="panel"><small>{{ $ad->kind }} · Thành viên #{{ $ad->account_id }} · {{ \Carbon\Carbon::parse($ad->created_at,'UTC')->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</small><h3>{{ $ad->title }}</h3><p style="white-space:pre-line">{{ $ad->body }}</p>
+@if($ad->closed)<strong>Đã kết thúc</strong>
+@elseif(!$account)<a href="/account">Đăng nhập để nhắn tin</a>
+@elseif($ad->account_id==$account->id)<form method="post" action="/exchange/{{ $ad->id }}/close">@csrf<button class="light">Kết thúc trao đổi</button></form>
+@else<details><summary>Nhắn riêng</summary><form class="add" method="post" action="/exchange/{{ $ad->id }}/send">@csrf<textarea aria-label="Tin nhắn riêng" name="message" maxlength="600" required placeholder="Bạn muốn trao đổi thế nào?"></textarea><button>Gửi tin</button></form></details>@endif</article>
+@empty
+<section class="panel empty8"><svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg><h2>{{ request()->filled('q')||request()->filled('kind')?'Chưa tìm thấy tin phù hợp':'Chưa có tin trao đổi' }}</h2><p>{{ $account?'Mở mục Đăng tin trao đổi để chia sẻ món bạn có.':'Đăng nhập để chia sẻ tài liệu hoặc đồ dùng của bạn.' }}</p></section>
+@endforelse</div>
+<nav class="hlTabs">@if($ads->previousPageUrl())<a href="{{ $ads->previousPageUrl() }}">Trang trước</a>@endif @if($ads->nextPageUrl())<a href="{{ $ads->nextPageUrl() }}">Trang sau</a>@endif</nav>
+@endif
+</main>
+@include('hldock')
+</body></html>
+W03END
+cat >> public/style.css <<'W03END'
+
+.wrap .shortcuts a{align-content:start;line-height:1.35;text-wrap:balance;min-width:0}.exchange8 .intro8{background:linear-gradient(114deg,#08445a,#076d73);color:#fff;padding:clamp(20px,4vw,44px);border-radius:24px}.exchange8 .intro8 small{color:#b6fff5;font-weight:700;letter-spacing:.1em}.intro8 h1{font-size:clamp(26px,4vw,43px);line-height:1.18;margin:12px 0;color:#fff}.intro8 .button{display:inline-block;background:#c3fff4;color:#073a48;padding:11px 18px;border-radius:14px;text-decoration:none}.exchange8 summary{font-weight:700;color:var(--accent);cursor:pointer}.exchange8 details form{margin-top:16px}.exchange8 .mallFilter input{flex:1 1 260px;min-width:0}.ads8{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px}.ads8 .panel{margin:0}.empty8{text-align:center;grid-column:1/-1}.empty8 svg{color:var(--accent);margin:16px}.exchange8 .hlTabs{flex-wrap:wrap}.exchange8 .add label{grid-template-columns:minmax(0,1fr)}
+
+W03END
+cat > database/migrations/2026_12_13_000002_exchange.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up(): void {
+ Schema::create('exchange_posts',function($t){$t->id();$t->foreignId('account_id')->constrained('accounts')->cascadeOnDelete();$t->string('title',100);$t->string('kind',40);$t->text('body');$t->boolean('closed')->default(false);$t->timestamps();});
+ Schema::create('exchange_notes',function($t){$t->id();$t->foreignId('post_id')->constrained('exchange_posts')->cascadeOnDelete();$t->foreignId('sender')->constrained('accounts')->cascadeOnDelete();$t->foreignId('recipient')->constrained('accounts')->cascadeOnDelete();$t->text('body');$t->timestamps();});
+ }
+ public function down(): void {Schema::dropIfExists('exchange_notes');Schema::dropIfExists('exchange_posts');}
+};
+W03END
+cat >> routes/web.php <<'W03END'
+
+Route::get('/exchange',function(Request $request){
+ $account=account($request);
+ $filter=$request->validate(['kind'=>'nullable|in:Tài liệu,Đồ dùng','q'=>'nullable|string|max:100']) ;
+ $list=DB::table('exchange_posts');
+ if($request->boolean('mine')){if(!$account)return redirect('/account');$list->where('account_id',$account->id);}else $list->where('closed',false);
+ if(!empty($filter['kind']))$list->where('kind',$filter['kind']);
+ if(!empty($filter['q']))$list->where('title','like','%'.$filter['q'].'%');
+ $ads=$list->orderByDesc('id')->simplePaginate(12)->withQueryString();
+ $notes=$account?DB::table('exchange_notes as n')->join('exchange_posts as p','n.post_id','=','p.id')->where(function($q)use($account){$q->where('n.sender',$account->id)->orWhere('n.recipient',$account->id);})->select('n.*','p.title','p.closed','p.account_id')->orderByDesc('n.id')->limit(100)->get()->groupBy(fn($n)=>$n->post_id.'-'.($n->sender==$account->id?$n->recipient:$n->sender)):collect();
+ return view('exchange',compact('account','ads','notes'));
+});
+Route::post('/exchange',function(Request $request){
+ $u=account($request);abort_unless($u,403);
+ $data=$request->validate(['title'=>'required|string|max:100','kind'=>'required|in:Tài liệu,Đồ dùng','body'=>'required|string|min:5|max:1000']);
+ DB::table('exchange_posts')->insert($data+['account_id'=>$u->id,'created_at'=>now(),'updated_at'=>now()]);return redirect('/exchange')->with('notice','Đã đăng tin trao đổi.');
+})->middleware('throttle:6,1');
+Route::post('/exchange/{id}/close',function(Request $request,int $id){
+ $u=account($request);abort_unless($u,403);DB::table('exchange_posts')->where('id',$id)->where('account_id',$u->id)->update(['closed'=>true,'updated_at'=>now()]);return redirect('/exchange?mine=1');
+});
+Route::post('/exchange/{id}/send',function(Request $request,int $id){
+ $u=account($request);abort_unless($u,403);$data=$request->validate(['message'=>'required|string|max:600','peer'=>'nullable|integer']);
+ DB::transaction(function()use($u,$id,$data){
+ $post=DB::table('exchange_posts')->where('id',$id)->lockForUpdate()->first();abort_unless($post,404);
+ if($post->closed)throw \Illuminate\Validation\ValidationException::withMessages(['message'=>'Tin này đã kết thúc.']);
+ $to=$post->account_id;
+ if($to==$u->id){$to=$data['peer']??0;abort_unless(DB::table('exchange_notes')->where('post_id',$id)->where('sender',$to)->where('recipient',$u->id)->exists(),403);}
+ DB::table('exchange_notes')->insert(['post_id'=>$id,'sender'=>$u->id,'recipient'=>$to,'body'=>$data['message'],'created_at'=>now(),'updated_at'=>now()]);
+ });return redirect('/exchange?inbox=1')->with('notice','Đã gửi tin nhắn.');
+})->middleware('throttle:15,1');
+W03END
+sed -i 's/style.css?v=shop7/style.css?v=exchange8/g' resources/views/*.blade.php
+php -l routes/web.php
+php -l database/migrations/2026_12_13_000002_exchange.php
+EXCHANGE8
+
+RUN <<'SIDE9'
+set -e
+cat > resources/views/rail9.blade.php <<'W03END'
+@if(!request()->is('/'))
+<div class="layout9"><aside class="rail9"><details id="menu9" open><summary><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg> Danh mục <span aria-hidden="true">⌄</span></summary>
+<nav aria-label="Danh mục học liệu">
+<a href="/#hoclieu"><span style="color:#096076;background:#ddf6f9"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11v10h16V11M5 3h14l3 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1zM10 21v-6h4v6"/></svg></span>Cửa hàng</a>
+<a href="/?kind=Giáo%20trình#hoclieu"><span style="color:#007e95;background:#dbf6fa"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg></span>Giáo trình</a><a href="/?kind=Tham%20khảo#hoclieu"><span style="color:#7751c3;background:#eee7ff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>Tham khảo</a><a href="/?kind=Học%20cụ#hoclieu"><span style="color:#bc5123;background:#ffebdb"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M5 15l4 4"/></svg></span>Học cụ</a><a href="/study#lop"><span style="color:#127c59;background:#dff8eb"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l10-5 10 5-10 5zM6 10v6q6 6 12 0v-6M22 8v9"/></svg></span>Lớp online</a><a href="/discussion"><span style="color:#355fc1;background:#e3edff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></span>Thảo luận</a><a href="/exchange"><span style="color:#b33464;background:#ffe4ef"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg></span>Trao đổi tài liệu và đồ dùng</a>
+</nav><div class="sep9">Lối tắt của bạn</div><nav aria-label="Lối tắt của bạn">
+<a href="/study"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l10-5 10 5-10 5zM6 10v6q6 6 12 0v-6M22 8v9"/></svg></span>Góc học tập</a><a href="/assistant"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></span>Trợ lý</a><a href="/cart"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 3h3l3 13h11l3-10H6M10 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0M20 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg></span>Giỏ hàng</a><a href="/notifications"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 3 4 0"/></svg></span>Thông báo</a><a href="/notifications?saved=1"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21L3 12C-2 4 7 0 12 6c5-6 14-2 9 6z"/></svg></span>Yêu thích</a><a href="/account"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/></svg></span>Tài khoản</a>
+</nav></details></aside>
+<script>(()=>{const m=document.getElementById('menu9'),small=matchMedia('(max-width: 1050px)');function size(){m.open=!small.matches}size();small.addEventListener('change',size);const links=[...m.querySelectorAll('a')];const here=links.find(a=>a.pathname===location.pathname&&a.search===location.search&&a.hash===location.hash)||links.find(a=>a.pathname===location.pathname&&!a.search&&!a.hash);if(here){here.setAttribute('aria-current','page');if(m.open&&here.offsetTop>m.clientHeight-55)m.scrollTop=here.offsetTop-m.clientHeight+65}})()</script>
+@endif
+W03END
+cat >> public/style.css <<'W03END'
+
+.layout9{display:grid;grid-template-columns:244px minmax(0,1fr);max-width:1510px;margin:0 auto;align-items:start;padding:0 18px;gap:22px}.layout9 main.wrap{padding-inline:0;min-width:0;margin:0 auto;width:100%;box-sizing:border-box}.rail9{position:sticky;top:16px;margin-top:18px;min-width:0}.rail9 details{position:relative;max-height:calc(100dvh - 36px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;background:var(--surface);border:1px solid var(--line);border-radius:19px;padding:9px;box-shadow:0 5px 20px #051b3109}.rail9 summary{display:flex;align-items:center;gap:11px;cursor:pointer;padding:12px 11px;font-size:18px;font-weight:750;list-style:none;color:var(--ink)}.rail9 summary::-webkit-details-marker{display:none}.rail9 summary svg{color:var(--accent)}.rail9 summary span{margin-left:auto;line-height:1}.rail9 details[open] summary span{transform:rotate(180deg)}.rail9 nav{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;margin:0;padding:0;overflow:visible}.rail9 nav a{display:flex;align-items:center;gap:12px;white-space:normal;text-decoration:none;line-height:1.35;font-size:15px;font-weight:600;padding:8px 9px;border-radius:12px;color:var(--ink);min-width:0;transition:background .16s}.rail9 nav a span{border-radius:12px;flex:0 0 36px;height:36px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}.rail9 a:hover,.rail9 a:focus-visible{background:color-mix(in srgb,var(--accent) 9%,transparent)}.rail9 a[aria-current=page]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);box-shadow:inset 3px 0 var(--accent)}.sep9{margin:10px 8px 4px;border-top:1px solid var(--line);padding:14px 2px 6px;color:var(--muted);font-weight:650;font-size:14px}html.mini .layout9{display:block;padding:0}html.mini .rail9{display:none}html.mini .layout9 main.wrap{padding:12px}
+@media(max-width:1050px){.layout9{display:block;padding:0 clamp(12px,3vw,26px)}.rail9{position:relative;top:auto;margin-top:14px}.rail9 details{max-height:68dvh;padding:5px 8px;border-radius:14px}.rail9 summary{padding:9px 8px;font-size:16px}.rail9 nav{grid-template-columns:repeat(2,minmax(0,1fr))}.layout9 main.wrap{padding-top:14px}}
+@media(max-width:560px){.rail9 nav{grid-template-columns:minmax(0,1fr)}.rail9 nav a{padding:6px 8px}}
+
+W03END
+for name in market account study exchange; do
+  file="resources/views/$name.blade.php"
+  sed -i "s|<main |@include('rail9')\n<main |;s|</main>|</main>\n@if(!request()->is('/'))</div>@endif\n|;s/style.css?v=exchange8/style.css?v=rail9/g" "$file"
+  grep -q "@include('rail9')" "$file"
+done
+SIDE9
+
+RUN <<'TUTOR10'
+set -e
+cat > resources/views/tutor.blade.php <<'W03END'
+<section class="panel" id="troly"><h2>Trợ lý học tập</h2>
+@if ($account?->role === 'buyer' && config('study.key'))
+<p class="muted">AI OpenAI · Câu hỏi sẽ được gửi đến OpenAI.</p>
+<form class="add" action="/study/ask" method="post">@csrf
+<label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" name="question" maxlength="800" rows="3" required></textarea><button>Hỏi trợ lý AI</button></form>
+@if (session('study_answer'))<p class="reply" role="status">{{ session('study_answer') }}</p>@endif
+@else
+<p class="muted" id="engine">Tra cứu trên thiết bị · Chọn chủ đề hoặc nhập câu hỏi. Không dùng AI tạo sinh trong chế độ tra cứu.</p>
+<div class="samples"><button type="button">Khóa chính và khóa ngoại</button><button type="button">KNN</button><button type="button">Naive Bayes</button><button type="button">Đệ quy</button><button type="button">Ngăn xếp và hàng đợi</button><button type="button">TCP và UDP</button><button type="button">Tiến trình và luồng</button><button type="button">Tìm kiếm nhị phân</button><button type="button">Quy nạp</button></div>
+<form class="add" id="localTutor"><label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" maxlength="800" rows="3" required placeholder="Ví dụ: Khóa chính và khóa ngoại khác nhau thế nào?"></textarea><button id="askLocal" disabled>Tra cứu lời giải</button></form>
+<div class="reply" role="status" id="answer" hidden></div>
+<script src="/tutor-w03.js?v=multi10" defer></script>
+@endif
+</section>
+W03END
+cat > public/tutor-w03.js <<'W03END'
+(()=>{
+const by=id=>document.getElementById(id),q=by('question'),out=by('answer'),btn=by('askLocal'),form=by('localTutor');
+const notes=[["khoa chinh|khoa ngoai|primary key|foreign key","Khóa chính và khóa ngoại\nKhóa chính định danh duy nhất mỗi dòng và không nhận NULL. Khóa ngoại tham chiếu đến khóa của bảng liên quan. Ví dụ SinhVien.MaSV là khóa chính, DangKy.MaSV là khóa ngoại để mỗi lượt đăng ký gắn với sinh viên tồn tại."],["knn|k nn|lang gieng gan nhat","KNN\nKNN phân lớp bằng cách tìm k mẫu gần nhất. Chuẩn hóa đặc trưng nếu thang đo khác nhau, tính khoảng cách, chọn k khoảng cách nhỏ nhất rồi bỏ phiếu. Ví dụ k = 3, nhãn A, B, A cho dự đoán A."],["naive bayes","Naive Bayes\nVới từng lớp C, nhân P(C) với tích các xác suất P(xᵢ | C), rồi chọn lớp có điểm lớn nhất. Phương pháp giả định các thuộc tính độc lập có điều kiện khi biết lớp."],["de quy|recursion","Đệ quy\nHàm đệ quy gọi lại chính nó với bài toán nhỏ hơn. Phải có điểm dừng. Ví dụ 0! = 1 và n! = n × (n−1)! với n nguyên dương. Tính 3! = 3 × 2 × 1 × 1 = 6."],["ngan xep|hang doi|stack|queue","Ngăn xếp và hàng đợi\nNgăn xếp lấy phần tử vào sau ra trước. Hàng đợi lấy phần tử vào trước ra trước. Thêm A rồi B, ngăn xếp lấy B trước còn hàng đợi lấy A trước."],["tcp|udp","TCP và UDP\nTCP cung cấp luồng byte có thứ tự, có xác nhận và truyền lại khi mất dữ liệu. UDP gửi từng datagram, không tự bảo đảm thứ tự hoặc giao thành công. Ví dụ truyền tệp qua SSH dùng TCP, thoại thời gian thực thường dùng UDP."],["tien trinh|luong trong he dieu hanh|process|thread","Tiến trình và luồng\nTiến trình có không gian địa chỉ riêng. Các luồng cùng tiến trình chia sẻ bộ nhớ nhưng có ngăn xếp và trạng thái thực thi riêng. Khi cùng sửa dữ liệu, cần đồng bộ để tránh tranh chấp."],["tim kiem nhi phan|binary search","Tìm kiếm nhị phân\nTrên mảng đã sắp xếp, so sánh giá trị cần tìm với phần tử giữa rồi loại nửa không thể chứa nó. Lặp đến khi tìm thấy hoặc khoảng tìm rỗng. Thời gian O(log n)."],
+['chia het|bac cau','Quan hệ chia hết có tính bắc cầu.\n1. Nếu a | b (b chia hết cho a), ta có b = ak với k nguyên.\n2. Nếu b | c thì c = bm với m nguyên.\n3. Thay b vào, c = a(km). Vì km nguyên nên a | c.\nVí dụ 2 | 6 và 6 | 18 nên 2 | 18.'],
+['to hop|chinh hop|hoan vi','Hãy xét việc đổi thứ tự có tạo ra kết quả mới không. Với n phần tử phân biệt, chọn k phần tử không lặp.\n• Không xét thứ tự dùng C(n,k) = n! / (k!(n−k)!).\n• Có xét thứ tự dùng A(n,k) = n! / (n−k)!.\n• Xếp cả n phần tử có n! hoán vị.\nVí dụ chọn 2 trong 5 bạn có 10 cách, còn chọn lớp trưởng và lớp phó có 20 cách.'],
+['euler','Với đồ thị vô hướng, bỏ các đỉnh cô lập rồi kiểm tra liên thông. Nếu có cạnh và phần còn lại liên thông, hãy đếm số đỉnh bậc lẻ.\n• 0 đỉnh lẻ có chu trình Euler.\n• 2 đỉnh lẻ có đường đi Euler mở từ đỉnh lẻ này đến đỉnh lẻ kia.\n• Nhiều hơn 2 thì không có đường đi qua mỗi cạnh đúng một lần.'],
+['quy nap','Chứng minh 1 + … + n = n(n+1)/2 với n ≥ 1.\n1. Cơ sở n = 1 cho hai vế bằng 1.\n2. Giả sử công thức đúng với k ≥ 1.\n3. Thêm k+1 vào tổng, được k(k+1)/2 + (k+1) = (k+1)(k+2)/2. Đây là công thức tại k+1.'],
+['phan xa|doi xung|tuong duong|quan he','Một quan hệ tương đương cần ba tính chất.\n• Phản xạ, mọi a đều có aRa.\n• Đối xứng, nếu aRb thì bRa.\n• Bắc cầu, nếu aRb và bRc thì aRc.\nVí dụ cùng số dư khi chia cho 3 là quan hệ tương đương.'],
+['menh de|chan tri|keo theo|logic','Với n biến mệnh đề, bảng chân trị có 2ⁿ dòng. Liệt kê các tổ hợp đúng sai rồi tính từng biểu thức con. Mệnh đề P ⇒ Q tương đương ¬P ∨ Q, chỉ sai khi P đúng và Q sai.'],
+['tap hop|giao hop|bao ham','Với hai tập hữu hạn, |A ∪ B| = |A| + |B| − |A ∩ B|. Phải trừ phần giao vì đã đếm hai lần. Ví dụ 12 bạn học C, 8 bạn học Java, 5 bạn học cả hai thì có 15 bạn học ít nhất một môn.'],
+['do thi|bac dinh|cay khung','Trong đồ thị vô hướng, tổng bậc các đỉnh bằng hai lần số cạnh vì mỗi cạnh có hai đầu mút. Khuyên đóng góp 2 vào bậc. Ví dụ tam giác có tổng bậc 6 và 3 cạnh.'],
+['dirichlet|chuong bo cau','Nếu phân n vật vào k hộp với k > 0 thì có ít nhất một hộp chứa từ ⌈n/k⌉ vật trở lên. Ví dụ 13 người và 12 tháng sinh thì có ít nhất 2 người cùng tháng sinh.']];
+function lookup(s){const text=' '+s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]+/g,' ')+' ';const hit=notes.find(([keys])=>keys.split('|').some(k=>text.includes(' '+k+' ')));return 'Tra cứu cục bộ · Kiến thức liên quan\n\n'+(hit?hit[1]:'Chưa có bài khớp. Hãy thử một chủ đề phía trên hoặc nhập từ khóa như khóa chính, KNN, đệ quy, TCP, tiến trình, tập hợp hay logic.');}
+let model=null;btn.disabled=false;
+async function setup(){try{if(!window.LanguageModel||await LanguageModel.availability()!=='available')return;model=await LanguageModel.create({initialPrompts:[{role:'system',content:'Bạn là trợ lý học tập đa môn cho sinh viên. Tự nhận diện môn học từ câu hỏi, hỏi lại khi dữ kiện thiếu. Giải thích bằng tiếng Việt theo từng bước, kèm ví dụ và cách kiểm tra. Không bịa nguồn. Nêu rõ khi chưa chắc chắn.'}]});by('engine').textContent='AI trên thiết bị · Câu hỏi được xử lý ngay trong trình duyệt.';btn.textContent='Hỏi trợ lý AI';}catch{}}setup();
+form.onsubmit=async e=>{e.preventDefault();const s=q.value.trim();if(!s)return;out.hidden=false;btn.disabled=true;out.textContent='Đang tìm lời giải…';try{out.textContent=model?'AI trên thiết bị · Hãy kiểm tra lại kết quả.\n\n'+await model.prompt(s):lookup(s);}catch{out.textContent=lookup(s);}finally{btn.disabled=false;}};
+document.querySelectorAll('#troly .samples button').forEach(b=>b.onclick=()=>{if(btn.disabled)return;q.value=b.textContent;form.requestSubmit();});
+})();
+W03END
+sed -i 's|Trợ lý Toán rời rạc|Trợ lý học tập|g;s|trợ lý Toán rời rạc|trợ lý học tập|g' resources/views/study.blade.php
+sed -i "s@'instructions'=>'.*',@'instructions'=>'Bạn là trợ lý học tập đa môn cho sinh viên. Tự nhận diện môn học từ câu hỏi, hỏi lại khi dữ kiện thiếu. Giải thích bằng tiếng Việt theo từng bước, kèm ví dụ và cách kiểm tra. Không bịa nguồn. Nêu rõ khi chưa chắc chắn.',@" routes/study.php
+grep -q 'trợ lý học tập đa môn' routes/study.php
+php -l routes/study.php
+TUTOR10
+
+RUN <<'DIAG12'
+set -e
+cat > /tmp/diag12.php <<'W03END'
+<?php
+$f='routes/study.php';$s=file_get_contents($f);
+$start=strpos($s,"        return redirect('/assistant#troly')->withErrors(['question'=>'Trợ lý chưa trả lời được.");
+if($start===false)throw new Exception('missing handler');
+$end=strpos($s,"\n",$start);
+$handler=<<<'HANDLER'
+        $code=$response->json('error.code')?:$response->json('error.type');
+        $hint=match(true){
+          $code==='insufficient_quota'=>'OpenAI báo không đủ hạn mức API (insufficient_quota). Kiểm tra số dư và giới hạn sử dụng.',
+          in_array($code,['api_key_spend_limit_exceeded','project_spend_limit_exceeded','organization_spend_limit_exceeded','billing_hard_limit_reached'],true)=>'Đã chạm giới hạn chi tiêu API.',
+          $code==='model_not_found'=>'Dự án chưa truy cập được mô hình đã chọn.',
+          $code==='invalid_api_key'=>'OpenAI không nhận khóa API (invalid_api_key).',
+          $response->status()===401||$response->status()===403=>'OpenAI từ chối xác thực hoặc quyền gọi mô hình.',
+          $response->status()===429=>'OpenAI đang giới hạn yêu cầu. Hãy thử lại sau.',
+          default=>'Chưa nhận được câu trả lời từ OpenAI.'
+        };
+        return redirect('/assistant#troly')->withErrors(['question'=>$hint.' (HTTP '.$response->status().')'])->withInput($request->only('question'));
+HANDLER;
+file_put_contents($f,substr($s,0,$start).$handler.substr($s,$end));
+W03END
+php /tmp/diag12.php
+php -l routes/study.php
+rm /tmp/diag12.php
+DIAG12
+
+RUN <<'TURNS13'
+set -e
+cat > database/migrations/2026_12_13_000003_tutor_turns.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up(): void {Schema::create('tutor_turns',function($t){$t->id();$t->foreignId('account_id')->constrained('accounts')->cascadeOnDelete();$t->uuid('thread');$t->text('question');$t->longText('answer')->nullable();$t->string('provider',20);$t->string('state',32);$t->timestamps();$t->index(['account_id','thread','id']);});}
+ public function down(): void {Schema::dropIfExists('tutor_turns');}
+};
+W03END
+cat > resources/views/tutor.blade.php <<'W03END'
+<section class="panel" id="troly"><h2>Trợ lý học tập</h2>
+@if ($account?->role === 'buyer' && tutorProvider13())
+@php
+$provider=tutorProvider13();
+$own=DB::table('tutor_turns')->where('account_id',$account->id);
+$ids=(clone $own)->selectRaw('thread, MIN(id) as first_id, MAX(id) as last_id')->groupBy('thread')->orderByDesc('last_id')->get();
+$titles=(clone $own)->whereIn('id',$ids->pluck('first_id'))->pluck('question','thread');
+$active=request('chat');
+if(!is_string($active)||!$titles->has($active)) $active=request()->boolean('new')?null:$ids->first()?->thread;
+$turns=$active?(clone $own)->where('thread',$active)->orderBy('id')->get():collect();
+@endphp
+<div class="chatTools13"><select aria-label="Lịch sử trò chuyện" onchange="if(this.value)location.href='/assistant?chat='+this.value">
+@if(!$active)<option value="">Cuộc trò chuyện mới</option>@endif
+@foreach($ids as $item)<option value="{{ $item->thread }}" @selected($item->thread===$active)>{{ \Illuminate\Support\Str::limit($titles[$item->thread],45) }}</option>@endforeach
+</select><a href="/assistant?new=1">＋ Chat mới</a></div>
+<small class="privacy13">{{ $provider }} · Lưu theo tài khoản. Khi gửi, {{ $provider }} nhận câu hỏi và tối đa 10 lượt hỏi đáp gần nhất trong cuộc trò chuyện này. @if($provider==='Gemini')Google có thể dùng nội dung gói miễn phí để cải thiện sản phẩm.@endif Tránh gửi thông tin riêng tư.</small>
+<div id="history13" role="log" aria-label="Nội dung hội thoại" tabindex="0">
+@forelse($turns as $turn)
+<div class="me13">{{ $turn->question }}</div>
+<div class="ai13"><small>{{ $turn->provider }} · {{ \Carbon\Carbon::parse($turn->created_at,'UTC')->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m') }}</small>
+@if($turn->state==='ok')<div>{{ $turn->answer }}</div>
+@else
+<div>{{ ['quota'=>'Đã chạm giới hạn hoặc hết hạn mức API (429).','auth'=>'Dịch vụ chưa cấp quyền truy cập.','timeout'=>'Kết nối quá thời gian.','pending'=>'Chưa có phản hồi. Tải lại để cập nhật.'][$turn->state]??'Chưa nhận được phản hồi.' }} Câu hỏi đã được lưu.</div>
+<button type="button" class="light reuse13">Dùng lại câu hỏi</button>
+@endif</div>
+@empty<div class="ai13">Bạn muốn học gì hôm nay? Có thể hỏi tiếp ngay trong cuộc trò chuyện này.</div>@endforelse
+</div>
+<form id="send13" class="write" method="post" action="/study/ask">@csrf
+<input type="hidden" name="thread" value="{{ $active }}"><input type="hidden" name="provider" value="{{ $provider }}"><textarea id="question" aria-label="Tin nhắn" name="question" rows="2" maxlength="2000" required placeholder="Nhắn cho trợ lý…">{{ old('question') }}</textarea><button>Gửi</button></form>
+<script>(()=>{const historyBox=document.getElementById('history13'),form=document.getElementById('send13'),q=document.getElementById('question');historyBox.scrollTop=historyBox.scrollHeight;document.querySelectorAll('.reuse13').forEach(b=>b.onclick=()=>{q.value=b.parentElement.previousElementSibling.textContent;q.focus()});q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target.matches(':focus')&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit()}};form.onsubmit=()=>{if(!q.value.trim()||form.dataset.busy)return false;form.dataset.busy=1;const b=form.querySelector('button');b.disabled=true;b.textContent='Đang gửi…'};window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})})()</script>
+@else
+<a target="_top" href="/account">Đăng nhập tài khoản người mua để lưu hội thoại AI</a>
+<p class="muted" id="engine">Tra cứu trên thiết bị · Chọn chủ đề hoặc nhập câu hỏi. Không dùng AI tạo sinh trong chế độ tra cứu.</p>
+<div class="samples"><button type="button">Khóa chính và khóa ngoại</button><button type="button">KNN</button><button type="button">Naive Bayes</button><button type="button">Đệ quy</button><button type="button">Ngăn xếp và hàng đợi</button><button type="button">TCP và UDP</button><button type="button">Tiến trình và luồng</button><button type="button">Tìm kiếm nhị phân</button><button type="button">Quy nạp</button></div>
+<form class="add" id="localTutor"><label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" maxlength="800" rows="3" required placeholder="Ví dụ: Khóa chính và khóa ngoại khác nhau thế nào?"></textarea><button id="askLocal" disabled>Tra cứu lời giải</button></form>
+<div class="reply" role="status" id="answer" hidden></div>
+<script src="/tutor-w03.js?v=multi10" defer></script>
+@endif
+</section>
+W03END
+cat > routes/tutor.php <<'W03END'
+<?php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+function tutorProvider13(){return config('study.gemini')?'Gemini':(config('study.key')?'OpenAI':'');}
+Route::post('/study/ask',function(Request $request){
+ $u=requireRole($request,'buyer');
+ $data=$request->validate(['question'=>'required|string|max:2000','thread'=>'nullable|uuid','provider'=>'required|in:OpenAI,Gemini']);
+ $provider=tutorProvider13();
+ if($data['provider']!==$provider)return back()->withInput()->withErrors(['question'=>'Dịch vụ AI đã thay đổi. Vui lòng xem lại trước khi gửi.']);
+ $mine=DB::table('tutor_turns')->where('account_id',$u->id);
+ $thread=$data['thread']??null;
+ if($thread)abort_unless((clone $mine)->where('thread',$thread)->exists(),404);
+ $thread=$thread?:Str::uuid()->toString();
+ $past=(clone $mine)->where('thread',$thread)->where('state','ok')->latest('id')->limit(10)->get()->reverse();
+ $id=DB::table('tutor_turns')->insertGetId(['account_id'=>$u->id,'thread'=>$thread,'question'=>$data['question'],'state'=>'pending','provider'=>$provider,'created_at'=>now(),'updated_at'=>now()]);
+ $prompt='Bạn là trợ lý học tập đa môn cho sinh viên. Tự nhận diện môn học từ câu hỏi, hỏi lại khi dữ kiện thiếu. Giải thích bằng tiếng Việt theo từng bước, kèm ví dụ và cách kiểm tra. Không bịa nguồn. Nêu rõ khi chưa chắc chắn. Hiểu các câu hỏi tiếp nối dựa trên lịch sử trò chuyện.';
+ $state='error';$answer='';
+ try{
+  $client=Http::acceptJson()->connectTimeout(6)->timeout(35);
+  if($provider==='Gemini'){
+   $messages=[];
+   foreach($past as $turn){$messages[]=['role'=>'user','parts'=>[['text'=>$turn->question]]];$messages[]=['role'=>'model','parts'=>[['text'=>$turn->answer]]];}
+   $messages[]=['role'=>'user','parts'=>[['text'=>$data['question']]]];
+   $response=$client->withHeaders(['x-goog-api-key'=>config('study.gemini')])->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode(config('study.gemini_model')).':generateContent',['system_instruction'=>['parts'=>[['text'=>$prompt]]],'contents'=>$messages,'generationConfig'=>['maxOutputTokens'=>2048]]);
+   $answer=collect($response->json('candidates.0.content.parts',[]))->reject(fn($p)=>!empty($p['thought']))->pluck('text')->implode("\n");
+  }else{
+   $messages=[];
+   foreach($past as $turn){$messages[]=['role'=>'user','content'=>$turn->question];$messages[]=['role'=>'assistant','content'=>$turn->answer];}
+   $messages[]=['role'=>'user','content'=>$data['question']];
+   $response=$client->withToken(config('study.key'))->post('https://api.openai.com/v1/responses',['model'=>config('study.model'),'instructions'=>$prompt,'input'=>$messages,'max_output_tokens'=>900,'store'=>false]);
+   $answer=collect($response->json('output',[]))->flatMap(fn($i)=>$i['content']??[])->where('type','output_text')->pluck('text')->implode("\n");
+  }
+  $state=match(true){$response->successful()&&trim($answer)!==''=>'ok',$response->status()===429=>'quota',in_array($response->status(),[401,403])=>'auth',default=>'error'};
+ }catch(\Illuminate\Http\Client\ConnectionException $e){$state='timeout';}
+ DB::table('tutor_turns')->where('id',$id)->where('account_id',$u->id)->update(['state'=>$state,'answer'=>$state==='ok'?$answer:null,'updated_at'=>now()]);
+ return redirect('/assistant?chat='.$thread);
+})->middleware('throttle:5,1')->block(45,8);
+W03END
+cat >> public/style.css <<'W03END'
+
+.chatTools13{display:flex;gap:10px;align-items:center}.chatTools13 select{min-width:0;flex:1;width:0}.chatTools13 a{font-size:14px;font-weight:700;color:var(--accent)}.privacy13{display:block;line-height:1.4;margin:12px 0;font-size:12px}#history13{display:flex;flex-direction:column;overflow-y:auto;gap:12px;max-height:53dvh;min-height:180px;padding:12px 4px;margin:10px 0;border-block:1px solid var(--line);overscroll-behavior:contain}#history13>*{padding:11px 15px;max-width:90%;white-space:pre-wrap;overflow-wrap:anywhere;flex-shrink:0}.me13{background:var(--accent);color:var(--button-ink);align-self:end;border-radius:18px 18px 4px 18px}.ai13{align-self:start;background:color-mix(in srgb,var(--accent) 8%,var(--surface));border-radius:18px 18px 18px 4px;border:1px solid var(--line);line-height:1.55}.ai13 small{display:block;font-size:12px}.ai13 .reuse13{margin-top:7px;font-size:13px;padding:6px 10px}#send13{align-items:center}.mini #history13{max-height:calc(100dvh - 280px);min-height:95px}.mini #history13>*{font-size:14px}.mini #send13 textarea{font-size:15px}.mini #troly .ai13{white-space:normal}.ai13 div{white-space:pre-wrap}
+
+W03END
+sed -i '/^Route::post(.*study\/ask/,$d' routes/study.php
+printf '\n%s\n' "require __DIR__.'/tutor.php';" >> routes/study.php
+sed -i "/'key' => env/i\    'gemini'=>env('GEMINI_API_KEY'), 'gemini_model'=>env('GEMINI_MODEL','gemini-3.1-flash-lite')," config/study.php
+grep -q GEMINI_API_KEY config/study.php
+sed -i 's/style.css?v=rail9/style.css?v=chat13/g' resources/views/*.blade.php
+php -l routes/study.php
+php -l routes/tutor.php
+php -l config/study.php
+php -l database/migrations/2026_12_13_000003_tutor_turns.php
+TURNS13
+
+RUN <<'CATALOG15'
+set -e
+cat > database/migrations/2026_12_13_000004_sample_products.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+return new class extends Migration {
+ public function up(): void {
+ DB::transaction(function(){
+ $rows=[
+ [1,'Hệ cơ sở dữ liệu','Cơ sở dữ liệu','Giáo trình',1,89000,63000],
+ [1,'Nhập môn lập trình C++','Lập trình','Giáo trình',2,92000,65000],
+ [1,'Khai phá dữ liệu','Khai phá dữ liệu','Giáo trình',3,108000,79000],
+ [1,'SQL thực hành','Cơ sở dữ liệu','Tham khảo',5,68000,45000],
+ [1,'Cấu trúc dữ liệu và giải thuật','Cấu trúc dữ liệu và giải thuật','Giáo trình',6,99000,72000],
+ [1,'Phân tích dữ liệu với Python','Khai phá dữ liệu','Tham khảo',7,95000,69000],
+ [1,'Logic toán học','Toán rời rạc','Tham khảo',8,74000,49000],
+ [2,'Sổ tay ghi chú thuật toán','Lập trình','Học cụ',null,28000,39000]
+ ];
+ foreach($rows as $i=>[$shop,$name,$course,$kind,$cover,$first,$second]){
+ if(DB::table('products')->where('shop_id',$shop)->where('name',$name)->exists())continue;
+ $id=DB::table('products')->insertGetId(['shop_id'=>$shop,'name'=>$name,'course'=>$course,'kind'=>$kind,'cover'=>$cover,'visible'=>true]);
+ foreach([$first,$second] as $j=>$price)DB::table('variants')->insert(['product_id'=>$id,'sku'=>'W03-SAMPLE-'.$i.'-'.$j,'label'=>($shop===1?['Bản mới','Bản cũ']:['A6','A5'])[$j],'price'=>$price,'stock'=>$j?6:10]);
+ }
+ });
+ }
+ public function down(): void {
+ DB::table('products')->whereIn('id',DB::table('variants')->where('sku','like','W03-SAMPLE-%')->select('product_id'))->update(['visible'=>false]);
+ }
+};
+W03END
+php -l database/migrations/2026_12_13_000004_sample_products.php
+CATALOG15
+
+RUN <<'MARKET16'
+set -e
+cat > database/migrations/2026_12_13_000005_exchange_market.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
+return new class extends Migration {
+public function up():void{
+Schema::table('exchange_posts',function($t){$t->string('area')->default('Chưa cập nhật');$t->string('wear')->default('Đã dùng');$t->string('category')->default('Khác');$t->unsignedInteger('price')->nullable();$t->string('mode')->default('Đổi');$t->mediumText('photo')->nullable();});
+Schema::create('exchange_deals',function($t){$t->id();$t->foreignId('post_id')->constrained('exchange_posts');$t->foreignId('buyer')->constrained('accounts');$t->string('meeting',240);$t->string('state')->default('waiting');$t->unsignedTinyInteger('stars')->nullable();$t->string('review',400)->nullable();$t->timestamps();$t->unique(['post_id','buyer']);});
+foreach([['Đổi giáo trình C++ lấy sách Python','Giáo trình','Hòa Khánh','Đổi'],['Đổi máy tính khoa học lấy bàn phím USB','Điện tử','Liên Chiểu','Đổi'],['Chia sẻ bộ đề ôn SQL tự soạn','Tài liệu','Thanh Khê','Đổi'],['Đổi giá đỡ laptop lấy chuột không dây','Học cụ','Hòa Khánh','Đổi'],['Đổi sơ đồ ôn KNN và Naive Bayes','Tài liệu','Liên Chiểu','Đổi'],['Tặng bìa hồ sơ và giấy ghi chú','Học cụ','Thanh Khê','Tặng']] as [$title,$cat,$area,$mode])DB::table('exchange_posts')->where('title',$title)->where('body','like','%Tin mẫu W03%')->update(['area'=>$area,'category'=>$cat,'mode'=>$mode]);
+$owner=DB::table('exchange_posts')->where('title','Đổi giáo trình C++ lấy sách Python')->where('body','like','%Tin mẫu W03%')->value('account_id');
+if($owner)foreach([['SQL thực hành','Giáo trình',45000,'Hòa Khánh','Đã dùng','Có ghi chú ở chương JOIN, đủ các trang bài tập.'],['Bàn học gấp gọn','Đồ phòng trọ',95000,'Liên Chiểu','Như mới','Mặt bàn 60 × 40 cm, chân gập, phù hợp phòng trọ nhỏ.'],['Chuột không dây USB','Điện tử',65000,'Thanh Khê','Như mới','Có đầu thu USB, kèm một pin AA.'],['Xe đạp đi học','Xe đạp',480000,'Hòa Khánh','Đã dùng','Xe có giỏ phía trước và khóa dây, có thể chạy thử khi gặp.'],['Nhập môn lập trình C++','Giáo trình',55000,'Thanh Khê','Như mới','Sách sạch, bọc bìa, chưa ghi đáp án.'],['Đèn bàn học LED','Đồ phòng trọ',75000,'Liên Chiểu','Đã dùng','Ba mức sáng, dùng nguồn USB, có dây đi kèm.']] as [$title,$cat,$price,$area,$wear,$body]) DB::table('exchange_posts')->insert(['account_id'=>$owner,'title'=>$title,'category'=>$cat,'price'=>$price,'mode'=>'Bán','area'=>$area,'wear'=>$wear,'body'=>$body.' [Tin mẫu W03 · Không giao dịch thật]','kind'=>$cat==='Giáo trình'?'Tài liệu':'Đồ dùng','created_at'=>now(),'updated_at'=>now()]);
+}
+public function down():void{Schema::dropIfExists('exchange_deals');Schema::table('exchange_posts',fn($t)=>$t->dropColumn(['area','wear','category','price','mode','photo']));}
+};
+W03END
+cat > resources/views/exchange.blade.php <<'W03END'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trao đổi tài liệu và đồ dùng · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css?v=market16"></head><body>
+@include('hlnav')
+@include('rail9')
+<main class="wrap exchange8">
+<section class="panel intro8"><div><small>HỌC LIỆU · CỘNG ĐỒNG SINH VIÊN</small><h1>Chợ trao đổi sinh viên</h1><p>Mua bán, đổi hoặc tặng đồ dùng quanh trường. Nhắn riêng và hẹn gặp trực tiếp.</p></div>
+@if(!$account)<a class="button" href="/account">Đăng nhập để đăng tin</a>@endif
+</section>
+@if(session('notice'))<p class="notice" role="status">{{ session('notice') }}</p>@endif
+@if($errors->any())<p class="notice" role="alert">{{ $errors->first() }}</p>@endif
+@if($account)
+<details class="panel" @if($errors->has('title')||$errors->has('body')) open @endif><summary>＋ Đăng tin trao đổi</summary>
+<form action="/exchange" enctype="multipart/form-data" method="post" class="add">@csrf
+<label>Danh mục<select name="category"><option >Giáo trình</option><option >Tài liệu</option><option >Điện tử</option><option >Học cụ</option><option >Đồ phòng trọ</option><option >Xe đạp</option><option >Khác</option></select></label><label>Hình thức<select name="mode" onchange="this.form.elements.price.disabled=this.value!=='Bán'"><option >Bán</option><option >Đổi</option><option >Tặng</option></select></label><label>Giá bán (₫)<input name="price" type="number" required min="1000" max="100000000" placeholder="Chỉ áp dụng khi bán"></label><label>Khu vực<select name="area"><option >Hòa Khánh</option><option >Liên Chiểu</option><option >Thanh Khê</option><option >Hải Châu</option><option >Cẩm Lệ</option><option >Ngũ Hành Sơn</option><option >Sơn Trà</option><option >Khác</option></select></label><label>Tình trạng<select name="wear"><option >Đã dùng</option><option >Như mới</option><option >Mới</option></select></label><label>Ảnh món đồ · JPG, PNG, WebP tối đa 768 KB<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+<label>Tiêu đề<input name="title" required maxlength="100" value="{{ old('title') }}" placeholder="Ví dụ: Đổi giáo trình Toán rời rạc lấy máy tính cầm tay"></label>
+<label>Nội dung công khai<textarea name="body" minlength="5" maxlength="1000" rows="3" required placeholder="Mô tả tình trạng, món muốn đổi và khu vực gặp. Không ghi số điện thoại hay địa chỉ nhà.">{{ old('body') }}</textarea></label><button>Đăng tin</button></form></details>
+@endif
+<nav class="hlTabs"><a href="/exchange" class="{{ !request()->hasAny(['mine','inbox','deals','item','profile'])?'active':'' }}">Tất cả tin</a>
+@if($account)<a href="/exchange?deals=1" class="{{ request()->boolean('deals')?'active':'' }}">Yêu cầu & lịch hẹn</a><a href="/exchange?mine=1" class="{{ request()->boolean('mine')?'active':'' }}">Tin của tôi</a><a href="/exchange?inbox=1" class="{{ request()->boolean('inbox')?'active':'' }}">Tin nhắn ({{ $notes->count() }})</a>@endif</nav>
+@if($account && request()->boolean('deals'))
+@include('deals16')
+@elseif($account && request()->boolean('inbox'))
+@forelse($notes as $conversation)
+@php($last=$conversation->first())
+@php($peer=$last->sender==$account->id?$last->recipient:$last->sender)
+<section class="panel"><h3>{{ $last->title }} · Thành viên #{{ $peer }}</h3>
+@foreach($conversation->reverse() as $n)
+<p class="bubble"><strong>{{ $n->sender==$account->id?'Bạn':'Thành viên #'.$peer }}</strong> · {{ $n->body }}</p>
+@endforeach
+@if(!$last->closed)
+<form class="write" method="post" action="/exchange/{{ $last->post_id }}/send">@csrf<input type="hidden" name="peer" value="{{ $peer }}"><input name="message" maxlength="600" required placeholder="Viết tin nhắn" aria-label="Trả lời"><button>Gửi</button></form>
+@else<p>Đã kết thúc</p>@endif</section>
+@empty<p class="panel">Bạn chưa có tin nhắn trao đổi.</p>@endforelse
+@else
+@if(request('profile'))
+@include('profile16')
+@endif
+@if(!request('item'))
+<form action="/exchange" class="search16">
+@foreach(['mine','category','profile'] as $k)
+@if(request($k))<input type="hidden" name="{{ $k }}" value="{{ request($k) }}">@endif
+@endforeach
+<label>Tìm món đồ<input name="q" type="search" maxlength="100" value="{{ request('q') }}" placeholder="Tên sách, đồ dùng…"></label><label>Khu vực<select name="area"><option value="">Mọi khu vực</option><option @selected(request('area')==='Hòa Khánh')>Hòa Khánh</option><option @selected(request('area')==='Liên Chiểu')>Liên Chiểu</option><option @selected(request('area')==='Thanh Khê')>Thanh Khê</option><option @selected(request('area')==='Hải Châu')>Hải Châu</option><option @selected(request('area')==='Cẩm Lệ')>Cẩm Lệ</option><option @selected(request('area')==='Ngũ Hành Sơn')>Ngũ Hành Sơn</option><option @selected(request('area')==='Sơn Trà')>Sơn Trà</option><option @selected(request('area')==='Khác')>Khác</option></select></label><label>Giá tối đa (₫)<input name="max" type="number" min="0" value="{{ request('max') }}" placeholder="Không giới hạn"></label><label>Hình thức<select name="mode"><option value="">Tất cả</option><option @selected(request('mode')==='Bán')>Bán</option><option @selected(request('mode')==='Đổi')>Đổi</option><option @selected(request('mode')==='Tặng')>Tặng</option></select></label><label>Sắp xếp<select name="sort"><option value="">Mới nhất</option><option value="asc" @selected(request('sort')==='asc')>Giá thấp trước</option><option value="desc" @selected(request('sort')==='desc')>Giá cao trước</option></select></label><button>Tìm tin</button></form>
+<nav class="hlTabs"><a href="{{ request()->fullUrlWithoutQuery(['category','page']) }}" class="{{ !request('category')?'active':'' }}">Tất cả</a>
+@foreach(['Giáo trình','Tài liệu','Điện tử','Học cụ','Đồ phòng trọ','Xe đạp','Khác'] as $cat)
+<a href="{{ request()->fullUrlWithQuery(['category'=>$cat,'page'=>1]) }}" class="{{ request('category')===$cat?'active':'' }}">{{ $cat }}</a>
+@endforeach</nav>
+<div class="section-head"><h2>{{ request('mine')?'Tin của tôi':'Tin đang đăng' }}</h2><span>{{ $ads->total() }} tin</span><a href="/exchange">Xóa lọc</a></div>
+@else<a href="/exchange">← Quay lại chợ</a>@endif
+<div class="ads8 {{ request('item')?'single16':'' }}">
+@forelse($ads as $ad)
+<article class="panel ad16">
+<a href="/exchange?item={{ $ad->id }}">@include('picture16')</a>
+<div class="copy16"><small>{{ $ad->category }} · {{ $ad->area }} · {{ $ad->wear }}</small><h3>{{ $ad->title }}</h3><strong class="cost16">{{ $ad->mode==='Bán'?number_format($ad->price,0,',','.').' ₫':($ad->mode==='Đổi'?'Trao đổi':'Tặng miễn phí') }}</strong>
+@if(!request('item')&&!request('mine'))
+<a class="go16" href="/exchange?item={{ $ad->id }}">Xem chi tiết →</a>
+@else
+<p style="white-space:pre-line">{{ $ad->body }}</p><a href="/exchange?profile={{ $ad->account_id }}">Hồ sơ người đăng · #{{ $ad->account_id }}</a><p>Hẹn gặp trực tiếp tại nơi công cộng. Đây là môi trường thử nghiệm.</p>
+@if($ad->closed)<strong>Đã kết thúc</strong>
+@elseif(!$account)<a class="go16" href="/account">Đăng nhập để gửi yêu cầu</a>
+@elseif($ad->account_id==$account->id)
+@if($ad->held)<a href="/exchange?deals=1">Quản lý lịch hẹn</a>@else<form method="post" action="/exchange/{{ $ad->id }}/close">@csrf<button class="light">Kết thúc trao đổi</button></form>@endif
+@else
+@if(!$ad->held)
+@if(DB::table('exchange_deals')->where('post_id',$ad->id)->where('buyer',$account->id)->exists())<a href="/exchange?deals=1">Xem yêu cầu của tôi</a>
+@else
+<form method="post" action="/exchange/deal/{{ $ad->id }}/request" class="add">@csrf<label>Đề xuất thời gian và nơi gặp<textarea name="meeting" placeholder="Ví dụ 15h thứ Sáu tại thư viện trường" minlength="5" maxlength="240" required></textarea></label><button>Gửi yêu cầu</button></form>
+@endif
+@endif
+<details><summary>Nhắn riêng</summary><form class="add" method="post" action="/exchange/{{ $ad->id }}/send">@csrf<textarea aria-label="Tin nhắn riêng" name="message" maxlength="600" required placeholder="Bạn muốn trao đổi thế nào?"></textarea><button>Gửi tin</button></form></details>
+@endif
+@endif
+</div></article>
+
+@empty
+<section class="panel empty8"><svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg><h2>{{ request()->filled('q')||request()->hasAny(['category','mode','area','max'])?'Chưa tìm thấy tin phù hợp':'Chưa có tin trao đổi' }}</h2><p>{{ $account?'Mở mục Đăng tin trao đổi để chia sẻ món bạn có.':'Đăng nhập để chia sẻ tài liệu hoặc đồ dùng của bạn.' }}</p></section>
+@endforelse</div>
+<nav class="hlTabs">@if($ads->previousPageUrl())<a href="{{ $ads->previousPageUrl() }}">Trang trước</a>@endif @if($ads->nextPageUrl())<a href="{{ $ads->nextPageUrl() }}">Trang sau</a>@endif</nav>
+@endif
+</main></div>
+@include('hldock')
+</body></html>
+W03END
+cat > resources/views/deals16.blade.php <<'W03END'
+@php
+$deals=DB::table('exchange_deals as d')->join('exchange_posts as p','p.id','=','d.post_id')->where(fn($q)=>$q->where('p.account_id',$account->id)->orWhere('d.buyer',$account->id))->select('d.*','p.title','p.account_id')->orderByDesc('d.id')->get();
+@endphp
+@forelse($deals as $d)
+<section class="panel"><small>{{ $d->buyer==$account->id?'Đã gửi':'Nhận từ thành viên #'.$d->buyer }}</small><h3>{{ $d->title }}</h3><p>{{ $d->meeting }}</p><strong>{{ ['waiting'=>'Chờ xác nhận','accepted'=>'Đã hẹn','done'=>'Đã hoàn tất','cancelled'=>'Đã hủy'][$d->state] }}</strong>
+<div class="line">
+@if($d->account_id==$account->id && in_array($d->state,['waiting','accepted']))
+<form method="post" action="/exchange/deal/{{ $d->post_id }}/{{ $d->state==='waiting'?'accept':'finish' }}">@csrf<input type="hidden" name="deal" value="{{ $d->id }}"><button>{{ $d->state==='waiting'?'Chấp nhận':'Xác nhận đã giao' }}</button></form>
+@endif
+@if(in_array($d->state,['waiting','accepted']))
+<form method="post" action="/exchange/deal/{{ $d->post_id }}/cancel">@csrf<input type="hidden" name="deal" value="{{ $d->id }}"><button class="light">{{ $d->state==='waiting'&&$d->account_id==$account->id?'Từ chối':'Hủy yêu cầu' }}</button></form>
+@elseif($d->stars)<p>★ {{ $d->stars }}/5 · {{ $d->review }}</p>
+@elseif($d->state==='done'&&$d->buyer==$account->id)
+<form class="add" method="post" action="/exchange/deal/{{ $d->post_id }}/review">@csrf<input type="hidden" name="deal" value="{{ $d->id }}"><label>Số sao<select name="stars"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label><label>Nhận xét công khai<input name="review" required maxlength="400"></label><button>Đánh giá người đăng</button></form>
+@endif</div></section>
+@empty<p class="panel">Chưa có yêu cầu. Chọn một tin để đề xuất cuộc hẹn.</p>@endforelse
+W03END
+cat > resources/views/profile16.blade.php <<'W03END'
+@php
+$feedback=DB::table('exchange_deals as d')->join('exchange_posts as p','d.post_id','=','p.id')->where('p.account_id',request()->integer('profile'))->where('d.state','done')->whereNotNull('d.stars')->select('d.stars','d.review','p.title')->get();
+@endphp
+<section class="panel"><h2>Hồ sơ thành viên #{{ request()->integer('profile') }}</h2><h3>Đánh giá sau giao dịch</h3>@forelse($feedback as $fb)<p>★ {{ $fb->stars }}/5 · {{ $fb->title }} · {{ $fb->review }}</p>@empty<p>Chưa có đánh giá.</p>@endforelse</section>
+W03END
+cat > resources/views/picture16.blade.php <<'W03END'
+<div class="pic16">
+@if($ad->photo)<img src="{{ $ad->photo }}" alt="{{ $ad->title }}" loading="lazy">
+@elseif(in_array($ad->title,['SQL thực hành','Nhập môn lập trình C++']))<span class="textbook" style="background-position:94% {{ $ad->title==='SQL thực hành'?'49.77%':'2.46%' }}"></span>
+@else
+<svg role="img" aria-label="Minh họa {{ $ad->category }}" width="100" height="100" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ match(true){str_contains($ad->title,'laptop')=>'M6 5h36v26H6zM2 36h44l-3 4H5zM20 36h8',str_contains($ad->title,'Chuột')=>'M15 18a9 9 0 0 1 18 0v12a9 9 0 0 1-18 0zM15 22h18M24 10v7',str_contains($ad->title,'Bàn học')=>'M3 16h42v6H3zM9 22l-3 20M39 22l3 20M12 22l24 19',str_contains($ad->title,'Đèn')=>'M18 42h22M29 42L15 24 27 10M22 7l13 5 5 12-18-7zM33 25l-3 6M40 27l2 4',str_contains($ad->title,'Xe đạp')=>'M17 33a7 7 0 1 1-14 0 7 7 0 1 1 14 0M45 33a7 7 0 1 1-14 0 7 7 0 1 1 14 0M10 33l8-14 6 14H10l20-14 8 14-10-22h6M14 16h8',str_contains($ad->title,'máy tính')=>'M10 4h28v40H10zM15 10h18v9H15zM16 26h2m5 0h2m5 0h2M16 32h2m5 0h2m5 0h2M16 38h2m5 0h2m5 0h2',str_contains($ad->title,'Tặng')=>'M4 13h16l4 5h20v22H4zM9 12V7h29v10',default=>'M9 7h30v35H9zM15 16h18M15 23h18M15 30h10M5 14h7M5 22h7M5 30h7' } }}"/></svg>
+@endif
+<span class="flag16">{{ $ad->closed?'Đã kết thúc':($ad->held?'Đã hẹn':($ad->mode==='Bán'?'Đang bán':$ad->mode)) }}</span></div>
+W03END
+cat >> public/style.css <<'W03END'
+
+.search16{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));align-items:end;gap:10px;border:1px solid var(--line);border-radius:18px;padding:15px;background:var(--surface)}.search16 label{display:grid;gap:6px;font-size:14px}.search16 :is(input,select,button){width:100%;height:44px;min-width:0;padding:8px;font-size:15px}.exchange8 .hlTabs{flex-wrap:wrap;gap:7px}.exchange8 .hlTabs a{font-size:14px;padding:8px 13px}.exchange8 .ads8{grid-template-columns:repeat(auto-fill,minmax(min(100%,265px),1fr));gap:16px}.exchange8 .ads8 .ad16{padding:0;overflow:hidden;display:flex;flex-direction:column}.ad16 .copy16{padding:17px;display:flex;gap:12px;flex-direction:column;flex:1;min-width:0}.copy16 h3,.copy16 p{margin:0}.pic16{display:grid;place-items:center;position:relative;min-height:176px;background:linear-gradient(140deg,#d3f5f1,#93cddd);color:#145c73}.ad16:nth-child(3n+2) .pic16{background:linear-gradient(135deg,#fff1d7,#ffd4af);color:#9a4d26}.ad16:nth-child(3n) .pic16{background:linear-gradient(135deg,#efebff,#c5c6ef);color:#4c4889}.pic16 img{display:block;width:100%;height:200px;object-fit:cover}.pic16 .textbook{height:155px;aspect-ratio:4/5;background:url(/textbooks.png) no-repeat;background-size:391.875% 313.5%;filter:drop-shadow(3px 5px 6px #00102045)}.flag16{position:absolute;top:10px;left:10px;padding:4px 10px;font-size:12px;font-weight:700;border-radius:14px;background:#073d50;color:white}.cost16{font-size:22px;color:var(--accent)}.copy16 a.go16{display:block;text-decoration:none;border-radius:12px;background:var(--accent);color:var(--button-ink);text-align:center;padding:10px;margin-top:auto;font-weight:700}.exchange8 .ads8.single16{grid-template-columns:1fr;margin-top:15px}.exchange8 .single16 .ad16{display:grid;grid-template-columns:40% minmax(0,1fr)}.single16 .pic16{height:100%;min-height:300px}.single16 img{height:auto;object-fit:contain}.single16 .textbook{height:auto;width:68%}.exchange8 details .add{gap:12px}.exchange8 .ad16 .copy16 summary{margin:8px 0}.exchange8 .ad16:hover{border-color:var(--accent)}@media(max-width:780px){.exchange8 .single16 .ad16{display:flex}.single16 .pic16{min-height:200px}.single16 .textbook{width:140px}.exchange8 .hlTabs a{font-size:13px}}
+
+W03END
+sed -i '/^Route::get(.*exchange.*function(Request/,/throttle:15,1/d' routes/web.php
+cat >> routes/web.php <<'W03END'
+
+Route::get('/exchange',function(Request $request){
+ $account=account($request);
+ $filter=$request->validate(['kind'=>'nullable|in:Tài liệu,Đồ dùng','q'=>'nullable|string|max:100']) ;
+ $list=DB::table('exchange_posts')->addSelect('exchange_posts.*')->selectSub(DB::table('exchange_deals')->selectRaw('count(*)')->whereColumn('post_id','exchange_posts.id')->where('state','accepted'),'held');
+ $r=$request->validate(['area'=>'nullable|string|max:80','category'=>'nullable|string|max:60','mode'=>'nullable|in:Bán,Đổi,Tặng','max'=>'nullable|integer|min:0','item'=>'nullable|integer','profile'=>'nullable|integer']);
+ foreach(['area','category','mode','item','profile'] as $k)if(!empty($r[$k]))$list->where(['item'=>'id','profile'=>'account_id'][$k]??$k,$r[$k]);
+ if(isset($r['max']))$list->where(fn($q)=>$q->where('price','<=',$r['max'])->orWhere('mode','Tặng'));
+ if(in_array($request->query('sort'),['asc','desc'],true))$list->orderByRaw('CASE WHEN price IS NULL THEN 1 ELSE 0 END')->orderBy('price',$request->query('sort'));
+ if($request->boolean('mine')){if(!$account)return redirect('/account');$list->where('account_id',$account->id);}else $list->where('closed',false);
+ if(!empty($filter['kind']))$list->where('kind',$filter['kind']);
+ if(!empty($filter['q']))$list->where('title','like','%'.$filter['q'].'%');
+ $ads=$list->orderByDesc('id')->paginate(12)->withQueryString();
+ $notes=$account?DB::table('exchange_notes as n')->join('exchange_posts as p','n.post_id','=','p.id')->where(function($q)use($account){$q->where('n.sender',$account->id)->orWhere('n.recipient',$account->id);})->select('n.*','p.title','p.closed','p.account_id')->orderByDesc('n.id')->limit(100)->get()->groupBy(fn($n)=>$n->post_id.'-'.($n->sender==$account->id?$n->recipient:$n->sender)):collect();
+ return view('exchange',compact('account','ads','notes'));
+});
+Route::post('/exchange',function(Request $request){
+ $u=account($request);abort_unless($u,403);
+ $data=$request->validate(['title'=>'required|string|max:100','category'=>'required|in:Giáo trình,Tài liệu,Điện tử,Học cụ,Đồ phòng trọ,Xe đạp,Khác','mode'=>'required|in:Bán,Đổi,Tặng','price'=>'nullable|required_if:mode,Bán|integer|min:1000|max:100000000','area'=>'required|in:Hòa Khánh,Liên Chiểu,Thanh Khê,Hải Châu,Cẩm Lệ,Ngũ Hành Sơn,Sơn Trà,Khác','wear'=>'required|in:Mới,Như mới,Đã dùng','body'=>'required|string|min:5|max:1000']);
+ $data['kind']=in_array($data['category'],['Giáo trình','Tài liệu'])?'Tài liệu':'Đồ dùng';
+ if($data['mode']!=='Bán')$data['price']=$data['mode']==='Tặng'?0:null;
+ $request->validate(['photo'=>'nullable|file|mimes:jpeg,png,webp|max:768']);
+ if($file=$request->file('photo')){$mime=$file->getMimeType();abort_unless(in_array($mime,['image/jpeg','image/png','image/webp']),422);$data['photo']='data:'.$mime.';base64,'.base64_encode(file_get_contents($file->getRealPath()));}
+ DB::table('exchange_posts')->insert($data+['account_id'=>$u->id,'created_at'=>now(),'updated_at'=>now()]);return redirect('/exchange')->with('notice','Đã đăng tin trao đổi.');
+})->middleware('throttle:6,1');
+Route::post('/exchange/{id}/close',function(Request $request,int $id){
+ $u=account($request);abort_unless($u,403);DB::transaction(function()use($id,$u){$p=DB::table('exchange_posts')->where('account_id',$u->id)->lockForUpdate()->find($id);abort_unless($p,403);$d=DB::table('exchange_deals')->where('post_id',$id);if((clone $d)->where('state','accepted')->exists())throw Illuminate\Validation\ValidationException::withMessages(['deal'=>'Hãy hoàn tất hoặc hủy lịch hẹn trước.']);$d->where('state','waiting')->update(['state'=>'cancelled']);DB::table('exchange_posts')->where('id',$id)->update(['closed'=>true]);});return redirect('/exchange?mine=1');
+});
+Route::post('/exchange/{id}/send',function(Request $request,int $id){
+ $u=account($request);abort_unless($u,403);$data=$request->validate(['message'=>'required|string|max:600','peer'=>'nullable|integer']);
+ DB::transaction(function()use($u,$id,$data){
+ $post=DB::table('exchange_posts')->where('id',$id)->lockForUpdate()->first();abort_unless($post,404);
+ if($post->closed)throw \Illuminate\Validation\ValidationException::withMessages(['message'=>'Tin này đã kết thúc.']);
+ $to=$post->account_id;
+ if($to==$u->id){$to=$data['peer']??0;abort_unless(DB::table('exchange_notes')->where('post_id',$id)->where('sender',$to)->where('recipient',$u->id)->exists(),403);}
+ DB::table('exchange_notes')->insert(['post_id'=>$id,'sender'=>$u->id,'recipient'=>$to,'body'=>$data['message'],'created_at'=>now(),'updated_at'=>now()]);
+ });return redirect('/exchange?inbox=1')->with('notice','Đã gửi tin nhắn.');
+})->middleware('throttle:15,1');
+Route::post('/exchange/deal/{id}/{action}',function(Request $r,int $id,string $action){
+ $u=account($r);abort_unless($u,403);
+ DB::transaction(function()use($u,$r,$id,$action){
+ $p=DB::table('exchange_posts')->lockForUpdate()->find($id);abort_unless($p,404);
+ $deals=DB::table('exchange_deals')->where('post_id',$id);
+ $busy=(clone $deals)->where('state','accepted')->exists();
+ if($action==='request'){
+ abort_if($p->closed||$busy||$p->account_id==$u->id,403);
+ $m=$r->validate(['meeting'=>'required|string|min:5|max:240']);
+ if(!(clone $deals)->where('buyer',$u->id)->exists())$deals->insert($m+['post_id'=>$id,'buyer'=>$u->id,'created_at'=>now(),'updated_at'=>now()]);return;
+ }
+ $d=(clone $deals)->where('id',$r->integer('deal'))->first();abort_unless($d,404);
+ $row=(clone $deals)->where('id',$d->id);
+ if($action==='review'){abort_unless($u->id==$d->buyer&&$d->state==='done'&&!$d->stars,403);$row->update($r->validate(['stars'=>'required|integer|between:1,5','review'=>'required|string|max:400']));return;}
+ abort_if($p->closed,409);
+ if($action==='cancel'){abort_unless(in_array($u->id,[$p->account_id,$d->buyer])&&in_array($d->state,['waiting','accepted']),403);$row->update(['state'=>'cancelled']);return;}
+ abort_unless($u->id==$p->account_id,403);
+ if($action==='accept'&&!$busy&&$d->state==='waiting'){$row->update(['state'=>'accepted']);return;}
+ if($action==='finish'&&$d->state==='accepted'){$row->update(['state'=>'done']);$deals->where('state','waiting')->update(['state'=>'cancelled']);DB::table('exchange_posts')->where('id',$id)->update(['closed'=>true]);return;}
+ abort(409);
+ });return redirect('/exchange?deals=1');
+})->middleware('throttle:20,1');
+W03END
+php -l routes/web.php
+php -l database/migrations/2026_12_13_000005_exchange_market.php
+MARKET16
+
+RUN <<'SORT16'
+set -e
+cat > /tmp/sort16.php <<'W03END'
+<?php
+$f='routes/web.php';$s=file_get_contents($f);
+$s=str_replace("->orderByRaw('CASE WHEN price IS NULL THEN 1 ELSE 0 END')->orderBy('price',\$request->query('sort'))", "->orderByRaw(\"CASE WHEN mode='Đổi' THEN 1 ELSE 0 END\")->orderByRaw(\"COALESCE(price,0) \".(\$request->query('sort')==='asc'?'ASC':'DESC'))",$s);
+$s=str_replace(' if(!(clone $deals)->where(\'buyer\',$u->id)->exists())', <<<'RETRY'
+ $prior=(clone $deals)->where('buyer',$u->id)->first();
+ if($prior && $prior->state==='cancelled')$deals->where('id',$prior->id)->update($m+['state'=>'waiting','updated_at'=>now()]);
+ if(!$prior)
+RETRY,$s);
+file_put_contents($f,$s);
+$f='resources/views/exchange.blade.php';$s=file_get_contents($f);file_put_contents($f,str_replace("->where('buyer',\$account->id)->exists()","->where('buyer',\$account->id)->where('state','!=','cancelled')->exists()",$s));
+W03END
+php /tmp/sort16.php && php -l routes/web.php && rm /tmp/sort16.php
+SORT16
+
+RUN <<'LESSONS17'
+set -e
+cat > database/migrations/2026_12_13_000006_sample_lessons.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+return new class extends Migration {
+ public function up():void{DB::transaction(function(){
+ $teacher=DB::table('accounts')->insertGetId(['email'=>'class-demo-'.bin2hex(random_bytes(6)).'@example.test','role'=>'teacher','password'=>password_hash(bin2hex(random_bytes(32)),PASSWORD_DEFAULT),'active'=>false]);
+ foreach([['Toán rời rạc · Quy nạp và quan hệ tương đương','2026-12-15 19:00',25,'demo:w03-0'],
+['Cơ sở dữ liệu · Viết truy vấn SQL với JOIN và GROUP BY','2026-12-17 19:30',20,'demo:w03-1'],
+['Khai phá dữ liệu · Phân lớp bằng KNN và Naive Bayes','2026-12-20 09:00',30,'demo:w03-2'],
+['Lập trình C++ · Hàm đệ quy và bài toán tìm kiếm','2026-12-23 19:00',24,'demo:w03-3'],
+['Cấu trúc dữ liệu · Ngăn xếp, hàng đợi và duyệt đồ thị','2026-12-26 19:30',20,'demo:w03-4'],
+['Mạng máy tính · Chia mạng con IPv4 và tính số host','2026-12-28 19:00',25,'demo:w03-5'] ] as [$title,$date,$capacity,$key]){
+ DB::table('lessons')->insert(['account_id'=>$teacher,'title'=>$title,'starts_at'=>\Carbon\CarbonImmutable::parse($date,'Asia/Ho_Chi_Minh')->utc()->format('Y-m-d H:i:s'),'capacity'=>$capacity,'meeting_url'=>$key]);
+ }
+ });}
+ public function down():void{DB::table('lessons')->where('meeting_url','like','demo:w03-%')->whereNotIn('id',DB::table('lesson_bookings')->select('lesson_id'))->delete();}
+};
+W03END
+cat > resources/views/classes17.blade.php <<'W03END'
+@php
+$tasks=['demo:w03-0'=>['Vì sao quan hệ cùng số dư khi chia cho 3 là quan hệ tương đương?','Hai số có cùng số dư khi hiệu của chúng chia hết cho 3. Xét lần lượt hiệu a − a, b − a và tổng (a − b) + (b − c).'],
+'demo:w03-1'=>['Làm sao đếm số đơn của từng khách, kể cả khách chưa có đơn?','Dùng LEFT JOIN từ khách hàng sang đơn hàng, nhóm theo mã khách rồi đếm COUNT(don.id).'],
+'demo:w03-2'=>['Với k = 3, ba láng giềng gần nhất có nhãn A, B, A. KNN không trọng số dự đoán lớp nào?','Lớp A được 2 trong 3 phiếu. Thử thay k và quan sát dự đoán.'],
+'demo:w03-3'=>['Viết hàm tính giai thừa của một số nguyên không âm.','Đặt điều kiện dừng 0! = 1, sau đó dùng n! = n × (n − 1)!.'],
+'demo:w03-4'=>['Vì sao duyệt BFS dùng hàng đợi?','Phần tử vào trước được lấy ra trước, nên các đỉnh được mở rộng theo từng lớp khoảng cách.'],
+'demo:w03-5'=>['Một mạng IPv4 /26 thông thường có bao nhiêu địa chỉ host dùng được?','Có 6 bit host nên có 64 địa chỉ. Trừ địa chỉ mạng và quảng bá còn 62.']];
+$counts=DB::table('lesson_bookings')->whereIn('lesson_id',$lessons->pluck('id'))->selectRaw('lesson_id,count(*) as booked')->groupBy('lesson_id')->pluck('booked','lesson_id');
+@endphp
+<p class="muted">Giờ Việt Nam · Lớp mẫu có bài tập tự luyện sau khi đăng ký, không có phòng họp trực tuyến.</p>
+<div class="classes17">
+@forelse($lessons as $lesson)
+@php
+$start=\Carbon\CarbonImmutable::parse($lesson->starts_at,'UTC')->setTimezone('Asia/Ho_Chi_Minh');
+$left=max(0,$lesson->capacity-($counts[$lesson->id]??0));
+$task=$tasks[$lesson->meeting_url]??null;
+$joined=in_array($lesson->id,$bookings);
+@endphp
+<article class="class17"><div class="when17"><b>{{ $start->format('d/m') }}</b><strong>{{ $start->format('H:i') }}</strong><small>{{ $task?'Lớp mẫu':'Google Meet' }}</small></div>
+<h3>{{ $lesson->title }}</h3><p>Còn {{ $left }}/{{ $lesson->capacity }} chỗ</p>
+@if($joined || $account?->id===$lesson->account_id)
+@if($task)<strong>✓ Đã đăng ký</strong><details><summary>Bài tập tự luyện</summary><p>{{ $task[0] }}</p><details><summary>Xem gợi ý</summary><p>{{ $task[1] }}</p></details></details>
+@else<a href="{{ $lesson->meeting_url }}" rel="noopener" target="_blank">Mở Google Meet</a>@endif
+@elseif(!$left)<strong>Đã đủ chỗ</strong>
+@elseif($account?->role==='buyer')<form method="post" action="/study/lessons/{{ $lesson->id }}/book">@csrf<button>Đăng ký miễn phí</button></form>
+@elseif(!$account)<a href="/account">Đăng nhập để đăng ký →</a>
+@endif
+</article>
+@empty<p>Chưa có buổi học sắp tới.</p>@endforelse
+</div>
+W03END
+cat >> public/style.css <<'W03END'
+
+.classes17{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;margin-top:18px}.class17{display:flex;flex-direction:column;gap:13px;padding:18px;border:1px solid var(--line);border-radius:17px;background:color-mix(in srgb,var(--accent) 5%,var(--surface));overflow-wrap:anywhere;min-width:0}.class17 h3,.class17 p{margin:0}.class17>p{margin-bottom:auto;color:var(--muted)}.class17 button{width:100%}.class17 summary,.class17>a,.class17>strong{color:var(--accent);font-weight:650;cursor:pointer}.class17 details p{margin:9px 0}.when17{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.when17 b{padding:8px 11px;background:#d6f7f1;color:#07564c;border-radius:12px}.class17:nth-child(3n+2) b{background:#ede4ff;color:#553a91}.class17:nth-child(3n) b{background:#ffe4ca;color:#863c11}.when17 small{margin-left:auto}
+
+W03END
+sed -i "s/TOÁN RỜI RẠC/HỌC LIỆU · LỊCH HỌC/;s/style.css?v=chat13/style.css?v=lessons17/" resources/views/study.blade.php
+sed -i "/^@forelse .*lessons as /,/^@empty .*@endforelse/c@include('classes17')" resources/views/study.blade.php
+grep -q "@include('classes17')" resources/views/study.blade.php
+php -l database/migrations/2026_12_13_000006_sample_lessons.php
+LESSONS17
+
+RUN <<'MEET18'
+set -e
+cat > resources/views/classes17.blade.php <<'W03END'
+@php
+$tasks=['demo:w03-0'=>['Vì sao quan hệ cùng số dư khi chia cho 3 là quan hệ tương đương?','Hai số có cùng số dư khi hiệu của chúng chia hết cho 3. Xét lần lượt hiệu a − a, b − a và tổng (a − b) + (b − c).'],
+'demo:w03-1'=>['Làm sao đếm số đơn của từng khách, kể cả khách chưa có đơn?','Dùng LEFT JOIN từ khách hàng sang đơn hàng, nhóm theo mã khách rồi đếm COUNT(don.id).'],
+'demo:w03-2'=>['Với k = 3, ba láng giềng gần nhất có nhãn A, B, A. KNN không trọng số dự đoán lớp nào?','Lớp A được 2 trong 3 phiếu. Thử thay k và quan sát dự đoán.'],
+'demo:w03-3'=>['Viết hàm tính giai thừa của một số nguyên không âm.','Đặt điều kiện dừng 0! = 1, sau đó dùng n! = n × (n − 1)!.'],
+'demo:w03-4'=>['Vì sao duyệt BFS dùng hàng đợi?','Phần tử vào trước được lấy ra trước, nên các đỉnh được mở rộng theo từng lớp khoảng cách.'],
+'demo:w03-5'=>['Một mạng IPv4 /26 thông thường có bao nhiêu địa chỉ host dùng được?','Có 6 bit host nên có 64 địa chỉ. Trừ địa chỉ mạng và quảng bá còn 62.']];
+$counts=DB::table('lesson_bookings')->whereIn('lesson_id',$lessons->pluck('id'))->selectRaw('lesson_id,count(*) as booked')->groupBy('lesson_id')->pluck('booked','lesson_id');
+@endphp
+<p class="muted">Giờ Việt Nam · Đăng ký để mở phòng Google Meet. Các buổi thực hành có bài tập tự luyện.</p>
+<div class="classes17">
+@forelse($lessons as $lesson)
+@php
+$start=\Carbon\CarbonImmutable::parse($lesson->starts_at,'UTC')->setTimezone('Asia/Ho_Chi_Minh');
+$left=max(0,$lesson->capacity-($counts[$lesson->id]??0));
+$task=$tasks[$lesson->meeting_url]??null;
+$code=explode(',',(string)config('study.rooms'))[(int)substr($lesson->meeting_url,9)]??'';
+$meet=$task?(preg_match('/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/D',$code)?'https://meet.google.com/'.$code:null):$lesson->meeting_url;
+$joined=in_array($lesson->id,$bookings);
+@endphp
+<article class="class17"><div class="when17"><b>{{ $start->format('d/m') }}</b><strong>{{ $start->format('H:i') }}</strong><small>{{ $meet?'Google Meet':'Tự luyện' }}</small></div>
+<h3>{{ $lesson->title }}</h3><p>Còn {{ $left }}/{{ $lesson->capacity }} chỗ</p>
+@if($joined || $account?->id===$lesson->account_id)
+@if($meet)<a class="join18" href="{{ $meet }}" target="_blank" rel="noopener noreferrer">Vào lớp Google Meet ↗</a>@endif
+@if($task)<strong>✓ Đã đăng ký</strong><details><summary>Bài tập tự luyện</summary><p>{{ $task[0] }}</p><details><summary>Xem gợi ý</summary><p>{{ $task[1] }}</p></details></details>
+@endif
+@elseif(!$left)<strong>Đã đủ chỗ</strong>
+@elseif($account?->role==='buyer')<form method="post" action="/study/lessons/{{ $lesson->id }}/book">@csrf<button>Đăng ký miễn phí</button></form>
+@elseif(!$account)<a href="/account">Đăng nhập để đăng ký →</a>
+@endif
+</article>
+@empty<p>Chưa có buổi học sắp tới.</p>@endforelse
+</div>
+W03END
+sed -i "/'key' => env/i\    'rooms'=>env('W03_MEET_ROOMS','')," config/study.php
+sed -i "s/where('starts_at','>',now())/where('starts_at','>',now()->subHour())/" routes/study.php
+sed -i 's/style.css?v=lessons17/style.css?v=meet18/g' resources/views/study.blade.php
+echo '.panel .class17 a.join18{background:var(--accent);color:var(--button-ink);padding:12px;border-radius:12px;text-align:center;text-decoration:none}' >> public/style.css
+grep -q W03_MEET_ROOMS config/study.php
+php -l config/study.php
+php -l routes/study.php
+MEET18
+
+RUN sed -i '/^@elseif(!$left)/i @elseif($start->isPast())<strong>Đang diễn ra · Đã đóng đăng ký</strong>' resources/views/classes17.blade.php
+
+RUN <<'CLASS19'
+set -e
+cat > database/migrations/2026_12_13_000007_classrooms.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration{
+public function up():void{
+Schema::create('class_lines',function($t){$t->id();$t->foreignId('lesson_id')->constrained('lessons')->cascadeOnDelete();$t->foreignId('sender')->constrained('accounts');$t->foreignId('recipient')->nullable()->constrained('accounts');$t->text('body');$t->timestamps();$t->index(['lesson_id','recipient','id']);});
+Schema::create('class_files',function($t){$t->id();$t->foreignId('lesson_id')->constrained('lessons')->cascadeOnDelete();$t->string('title');$t->mediumText('payload');$t->timestamps();});
+}
+public function down():void{Schema::dropIfExists('class_files');Schema::dropIfExists('class_lines');}
+};
+W03END
+cat > resources/notes19.php <<'W03END'
+<?php return [
+'demo:w03-0'=>['Quy nạp gồm bước cơ sở và bước chuyển từ k sang k + 1. Quan hệ tương đương phải phản xạ, đối xứng và bắc cầu.','Chứng minh 1 + … + n = n(n+1)/2. Khi n = 1 hai vế bằng 1. Giả sử đúng tại k, cộng k+1 vào hai vế được k(k+1)/2 + k+1 = (k+1)(k+2)/2.','Vì sao quan hệ cùng số dư khi chia cho 3 là quan hệ tương đương?','Hai số có cùng số dư khi hiệu của chúng chia hết cho 3. Xét lần lượt hiệu a − a, b − a và tổng (a − b) + (b − c).','Tự chứng minh tổng n số lẻ đầu tiên bằng n².'],
+'demo:w03-1'=>['INNER JOIN chỉ giữ dòng khớp. LEFT JOIN giữ mọi dòng bên trái. WHERE lọc trước khi gom nhóm, HAVING lọc các nhóm đã tính.','SELECT k.id, COUNT(d.id) AS so_don FROM Khach k LEFT JOIN Don d ON d.khach_id = k.id GROUP BY k.id;
+Nếu khách chưa đặt hàng thì d.id là NULL. COUNT(d.id) cho 0, còn COUNT(*) cho 1.','Làm sao đếm số đơn của từng khách, kể cả khách chưa có đơn?','Dùng LEFT JOIN từ khách hàng sang đơn hàng, nhóm theo mã khách rồi đếm COUNT(don.id).','Thêm điều kiện chỉ lấy khách có ít nhất 3 đơn.'],
+'demo:w03-2'=>['KNN chọn k điểm gần nhất rồi bỏ phiếu. Naive Bayes so sánh P(C) nhân với tích P(xᵢ | C), giả định độc lập có điều kiện. Chỉ dùng tập huấn luyện để tính các tham số chuẩn hóa.','Điểm cần xét x = 4. Ba mẫu là (1,A), (3,B), (6,B). Khoảng cách lần lượt là 3, 1, 2. Với k = 3, B thắng 2 phiếu. Nếu P(A)=0,4 và P(x|A)=0,5 thì điểm Bayes của A là 0,2.','Với k = 3, ba láng giềng gần nhất có nhãn A, B, A. KNN không trọng số dự đoán lớp nào?','Lớp A được 2 trong 3 phiếu. Thử thay k và quan sát dự đoán.','Tính lại với k = 1. So sánh khi x = 1,5.'],
+'demo:w03-3'=>['Mỗi lời gọi đệ quy cần giảm kích thước bài toán. Tìm kiếm nhị phân yêu cầu dãy đã sắp xếp và loại một nửa phạm vi sau mỗi bước.','Tìm 7 trong [1,3,5,7,9]. So sánh với 5 tại chỉ số 2, chuyển sang đoạn [3,4], gặp 7 tại chỉ số 3. Thời gian O(log n).','Viết hàm tính giai thừa của một số nguyên không âm.','Đặt điều kiện dừng 0! = 1, sau đó dùng n! = n × (n − 1)!.','Thử tìm 6 trong dãy trên và chỉ ra điểm dừng.'],
+'demo:w03-4'=>['Stack dùng LIFO, queue dùng FIFO. BFS đánh dấu đỉnh khi đưa vào hàng đợi để tránh thăm lặp. DFS dùng ngăn xếp hoặc đệ quy.','Cho các cạnh vô hướng A–B, A–C, B–D, C–E. Từ A, xét láng giềng theo thứ tự chữ cái. BFS đi A, B, C, D, E. DFS đi A, B, D, C, E.','Vì sao duyệt BFS dùng hàng đợi?','Phần tử vào trước được lấy ra trước, nên các đỉnh được mở rộng theo từng lớp khoảng cách.','Thêm cạnh B–E rồi lập lại bảng hàng đợi.'],
+'demo:w03-5'=>['Địa chỉ IPv4 dài 32 bit. Tiền tố /p để lại 32 − p bit host. Với mạng thông thường đến /30, số host dùng được là 2^(32−p) − 2.','192.168.1.75/26 có bước nhảy 64. Mạng chứa 75 bắt đầu ở 64 và kết thúc ở 127. Host hợp lệ từ 192.168.1.65 đến 192.168.1.126.','Một mạng IPv4 /26 thông thường có bao nhiêu địa chỉ host dùng được?','Có 6 bit host nên có 64 địa chỉ. Trừ địa chỉ mạng và quảng bá còn 62.','Tìm địa chỉ mạng và broadcast của 192.168.1.140/27.'],
+];
+W03END
+cat > resources/views/print19.blade.php <<'W03END'
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ $lesson->title }}</title><style>body{max-width:740px;margin:5% auto;padding:20px;font:17px/1.65 system-ui;color:#17314a}h1{line-height:1.25}h2,small{color:#076674}p{white-space:pre-line}section{break-inside:avoid}small{font-weight:bold}</style><small>HỌC LIỆU · W03 / PHIẾU TỰ HỌC</small><h1>{{ $lesson->title }}</h1>@foreach(['Kiến thức chính','Ví dụ có lời giải','Bài tập','Gợi ý','Tự kiểm tra'] as $i=>$title)<section><h2>{{ $i+1 }}. {{ $title }}</h2><p>{{ $note[$i] }}</p></section>@endforeach</html>
+W03END
+cat > resources/views/class19.blade.php <<'W03END'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ $lesson->title }} · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css?v=room19"></head><body>
+@include('hlnav')
+@include('rail9')
+<main class="wrap"><a href="/study#lop">← Lớp học của tôi</a><section class="panel"><h2>{{ $lesson->title }}</h2>
+@if($meet)<a href="{{ $meet }}" target="_blank" rel="noopener noreferrer">Vào lớp Google Meet ↗</a>@endif
+</section>
+@if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+<div class="group19"><div><section class="panel"><h3>Tài liệu học tập</h3>
+@if($note)<p>{{ $note[0] }}</p><a download href="/class/{{ $lesson->id }}/notes">↓ Tải phiếu học tập (.html)</a><p><small>Mở ngoại tuyến hoặc chọn In → Lưu dưới dạng PDF.</small></p>@endif
+@foreach($files as $file)<p><a download href="/class/{{ $lesson->id }}/file/{{ $file->id }}">↓ {{ $file->title }} (PDF)</a></p>@endforeach
+@if(!$note && $files->isEmpty())<p>Chưa có tài liệu.</p>@endif
+@if($teacher)<form class="add" method="post" enctype="multipart/form-data" action="/class/{{ $lesson->id }}/file">@csrf<label>Tên tài liệu<input name="title" maxlength="120" required></label><label>PDF tối đa 1,5 MB<input type="file" accept="application/pdf" name="pdf" required></label><button>Chia sẻ với lớp</button></form>@endif</section>
+<section class="panel people19"><h3>Thành viên ({{ $members->count() }})</h3>
+@if(!$assigned)<p class="muted">Chưa có giảng viên phụ trách. Quản trị viên cần phân công để bật nhắn riêng với giảng viên.</p>@endif
+<a href="/class/{{ $lesson->id }}">Nhóm lớp</a>
+@foreach($members as $member)
+@if($member==$account->id)<span>Bạn · #{{ $member }}</span>@else<a data-peer="{{ $member }}" href="/class/{{ $lesson->id }}?peer={{ $member }}">{{ $member==$lesson->account_id?'Giảng viên':'Học viên' }} #{{ $member }} · Nhắn riêng</a>@endif
+@endforeach</section></div>
+<section class="panel" id="talk19" data-me="{{ $account->id }}" data-teacher="{{ $lesson->account_id }}" data-url="/class/{{ $lesson->id }}/chat?peer={{ $peer }}"><h3>{{ $peer?('Nhắn riêng · '.($peer==$lesson->account_id?'Giảng viên':'Học viên').' #'.$peer):'Thảo luận nhóm lớp' }}</h3><small>{{ $peer?'Chỉ hai người trong cuộc trò chuyện xem được tin nhắn.':'Các thành viên trong lớp có thể đọc và trả lời.' }}</small><div id="lines19" role="log" aria-live="polite"></div><form class="write" id="form19" method="post">@csrf<textarea name="body" aria-label="Tin nhắn lớp" maxlength="1500" required rows="2" placeholder="Nhập tin nhắn…"></textarea><button>Gửi</button></form><small id="status19" role="status"></small></section></div></main></div>
+@include('hldock')
+<script src="/room19.js"></script></body></html>
+W03END
+cat > resources/views/classes17.blade.php <<'W03END'
+@php
+$tasks=['demo:w03-0'=>['Vì sao quan hệ cùng số dư khi chia cho 3 là quan hệ tương đương?','Hai số có cùng số dư khi hiệu của chúng chia hết cho 3. Xét lần lượt hiệu a − a, b − a và tổng (a − b) + (b − c).'],
+'demo:w03-1'=>['Làm sao đếm số đơn của từng khách, kể cả khách chưa có đơn?','Dùng LEFT JOIN từ khách hàng sang đơn hàng, nhóm theo mã khách rồi đếm COUNT(don.id).'],
+'demo:w03-2'=>['Với k = 3, ba láng giềng gần nhất có nhãn A, B, A. KNN không trọng số dự đoán lớp nào?','Lớp A được 2 trong 3 phiếu. Thử thay k và quan sát dự đoán.'],
+'demo:w03-3'=>['Viết hàm tính giai thừa của một số nguyên không âm.','Đặt điều kiện dừng 0! = 1, sau đó dùng n! = n × (n − 1)!.'],
+'demo:w03-4'=>['Vì sao duyệt BFS dùng hàng đợi?','Phần tử vào trước được lấy ra trước, nên các đỉnh được mở rộng theo từng lớp khoảng cách.'],
+'demo:w03-5'=>['Một mạng IPv4 /26 thông thường có bao nhiêu địa chỉ host dùng được?','Có 6 bit host nên có 64 địa chỉ. Trừ địa chỉ mạng và quảng bá còn 62.']];
+$counts=DB::table('lesson_bookings')->whereIn('lesson_id',$lessons->pluck('id'))->selectRaw('lesson_id,count(*) as booked')->groupBy('lesson_id')->pluck('booked','lesson_id');
+@endphp
+<p class="muted">Giờ Việt Nam · Đăng ký để vào Google Meet, tải tài liệu và nhắn tin trong lớp.</p>
+<div class="classes17">
+@forelse($lessons as $lesson)
+@php
+$start=\Carbon\CarbonImmutable::parse($lesson->starts_at,'UTC')->setTimezone('Asia/Ho_Chi_Minh');
+$left=max(0,$lesson->capacity-($counts[$lesson->id]??0));
+$task=$tasks[$lesson->meeting_url]??null;
+$code=explode(',',(string)config('study.rooms'))[(int)substr($lesson->meeting_url,9)]??'';
+$meet=$task?(preg_match('/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/D',$code)?'https://meet.google.com/'.$code:null):$lesson->meeting_url;
+$joined=in_array($lesson->id,$bookings);
+@endphp
+<article class="class17"><div class="when17"><b>{{ $start->format('d/m') }}</b><strong>{{ $start->format('H:i') }}</strong><small>{{ $meet?'Google Meet':'Tự luyện' }}</small></div>
+<h3>{{ $lesson->title }}</h3><p>Còn {{ $left }}/{{ $lesson->capacity }} chỗ</p>
+@if($joined || $account?->id===$lesson->account_id)
+<a class="room19" href="/class/{{ $lesson->id }}">Tài liệu & trao đổi trong lớp →</a>
+@if($meet)<a class="join18" href="{{ $meet }}" target="_blank" rel="noopener noreferrer">Vào lớp Google Meet ↗</a>@endif
+@if($task)<strong>✓ Đã đăng ký</strong><details><summary>Bài tập tự luyện</summary><p>{{ $task[0] }}</p><details><summary>Xem gợi ý</summary><p>{{ $task[1] }}</p></details></details>
+@endif
+@elseif($account?->role==='admin' && $task)
+<form class="add" method="post" action="/study/{{ $lesson->id }}/assign">@csrf<label>Phân công giảng viên<select name="teacher" required><option value="">Chọn giảng viên</option>@foreach(DB::table('accounts')->where('active',true)->where('role','teacher')->get(['id','email']) as $t)<option value="{{ $t->id }}" @selected($t->id==$lesson->account_id)>{{ $t->email }}</option>@endforeach</select></label><button>Phân công</button></form>
+@elseif($start->isPast())<strong>Đang diễn ra · Đã đóng đăng ký</strong>
+@elseif(!$left)<strong>Đã đủ chỗ</strong>
+@elseif($account?->role==='buyer')<form method="post" action="/study/lessons/{{ $lesson->id }}/book">@csrf<button>Đăng ký miễn phí</button></form>
+@elseif(!$account)<a href="/account">Đăng nhập để đăng ký →</a>
+@endif
+</article>
+@empty<p>Chưa có buổi học sắp tới.</p>@endforelse
+</div>
+W03END
+cat > public/room19.js <<'W03END'
+(()=>{const t=document.querySelector('#talk19'),f=document.querySelector('#form19'),log=document.querySelector('#lines19'),status=document.querySelector('#status19'),q=f.querySelector('textarea'),b=f.querySelector('button'),url=t.dataset.url;let latest=-1,seq=0;
+async function load(){const n=++seq;try{const r=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(n!==seq)return;data.contacts.forEach(i=>document.querySelector('[data-peer="'+i+'"]')?.classList.add('contact19'));const id=data.lines.at(-1)?.id||0;if(id===latest)return;const go=latest<0||log.scrollTop+log.clientHeight>=log.scrollHeight-60;latest=id;log.replaceChildren();if(!id)log.textContent='Chưa có tin nhắn. Hãy bắt đầu cuộc trò chuyện.';for(const m of data.lines){const div=document.createElement('div'),s=document.createElement('small');div.className=m.sender==t.dataset.me?'me13':'ai13';s.textContent=(m.sender==t.dataset.me?'Bạn':m.sender==t.dataset.teacher?'Giảng viên':'Học viên #'+m.sender)+' · '+new Date(m.created_at.replace(' ','T')+'Z').toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});div.append(s,document.createElement('br'),document.createTextNode(m.body));log.append(div)}if(go)log.scrollTop=log.scrollHeight;}catch{status.textContent='Chưa tải được tin nhắn. Kiểm tra kết nối hoặc đăng nhập lại.'}}
+f.onsubmit=async e=>{e.preventDefault();if(!q.value.trim()||b.disabled)return;b.disabled=true;const value=q.value;try{const r=await fetch(url,{method:'POST',body:new FormData(f),headers:{Accept:'application/json'}});if(!r.ok||!(await r.json()).ok)throw Error();if(value===q.value)q.value='';status.textContent='Đã gửi';await load();log.scrollTop=log.scrollHeight}catch{status.textContent='Không gửi được. Nội dung vẫn được giữ để thử lại.'}finally{b.disabled=false}};load();setInterval(()=>{if(!document.hidden)load()},5000)})();
+W03END
+cat > routes/rooms19.php <<'W03END'
+<?php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+function room19(Request $r,int $id){
+ $account=account($r);abort_unless($account,403);
+ $lesson=DB::table('lessons')->find($id);abort_unless($lesson,404);
+ $teacher=$lesson->account_id==$account->id&&$account->role==='teacher';
+ $members=DB::table('lesson_bookings')->where('lesson_id',$id)->pluck('account_id');
+ abort_unless($teacher||$members->contains($account->id),403);
+ $assigned=DB::table('accounts')->where('id',$lesson->account_id)->where('role','teacher')->where('active',true)->exists();
+ if($assigned)$members->prepend($lesson->account_id);
+ $peer=$r->integer('peer');abort_if($peer&&(!$members->contains($peer)||$peer==$account->id),403);
+ return compact('account','lesson','teacher','members','assigned','peer');
+}
+Route::post('/study/{id}/assign',function(Request $r,int $id){
+ requireRole($r,'admin');$t=DB::table('accounts')->where('active',true)->where('role','teacher')->find($r->integer('teacher'));abort_unless($t,422);
+ DB::table('lessons')->where('id',$id)->where('meeting_url','like','demo:w03-%')->update(['account_id'=>$t->id]);return redirect('/study#lop');
+});
+Route::get('/class/{id}',function(Request $r,int $id){
+ $data=room19($r,$id);$lesson=$data['lesson'];$key=$lesson->meeting_url;
+ $notes=require base_path('resources/notes19.php');$note=$notes[$key]??null;
+ $meet=$key;if(str_starts_with($key,'demo:')){$code=explode(',',(string)config('study.rooms'))[(int)substr($key,9)]??'';$meet=preg_match('/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/D',$code)?'https://meet.google.com/'.$code:null;}
+ $files=DB::table('class_files')->where('lesson_id',$id)->latest('id')->get(['id','title']);
+ return response()->view('class19',$data+compact('note','files','meet'))->header('Cache-Control','private, no-store');
+});
+Route::get('/class/{id}/notes',function(Request $r,int $id){
+ $lesson=room19($r,$id)['lesson'];$note=(require base_path('resources/notes19.php'))[$lesson->meeting_url]??null;abort_unless($note,404);
+ return response()->view('print19',compact('lesson','note'))->header('Content-Disposition','attachment; filename="HocLieu-'.$id.'.html"')->header('Cache-Control','private, no-store');
+});
+Route::post('/class/{id}/file',function(Request $r,int $id){
+ abort_unless(room19($r,$id)['teacher'],403);$d=$r->validate(['title'=>'required|string|max:120','pdf'=>'required|file|mimes:pdf|max:1536']);
+ DB::table('class_files')->insert(['lesson_id'=>$id,'title'=>$d['title'],'payload'=>base64_encode(file_get_contents($r->file('pdf')->getRealPath())),'created_at'=>now(),'updated_at'=>now()]);return back();
+})->middleware('throttle:5,1');
+Route::get('/class/{id}/file/{file}',function(Request $r,int $id,int $file){room19($r,$id);$f=DB::table('class_files')->where('lesson_id',$id)->find($file);abort_unless($f,404);return response(base64_decode($f->payload),200,['Content-Type'=>'application/pdf','X-Content-Type-Options'=>'nosniff','Cache-Control'=>'private, no-store','Content-Disposition'=>'attachment; filename="TaiLieu-'.$id.'-'.$file.'.pdf"']);});
+Route::get('/class/{id}/chat',function(Request $r,int $id){
+ $data=room19($r,$id);$me=$data['account']->id;$peer=$data['peer'];$q=DB::table('class_lines')->where('lesson_id',$id);
+ if(!$peer)$q->whereNull('recipient');else $q->where(fn($x)=>$x->where(fn($y)=>$y->where('sender',$me)->where('recipient',$peer))->orWhere(fn($y)=>$y->where('sender',$peer)->where('recipient',$me)));
+ $lines=$q->latest('id')->limit(100)->get(['id','body','sender','created_at'])->reverse()->values();
+ $contacts=DB::table('class_lines')->where('lesson_id',$id)->where('recipient',$me)->distinct()->pluck('sender');
+ return response()->json(compact('lines','contacts'))->header('Cache-Control','private, no-store');
+});
+Route::post('/class/{id}/chat',function(Request $r,int $id){$data=room19($r,$id);$d=$r->validate(['body'=>'required|string|max:1500']);DB::table('class_lines')->insert(['lesson_id'=>$id,'sender'=>$data['account']->id,'recipient'=>$data['peer']?:null,'body'=>$d['body'],'created_at'=>now(),'updated_at'=>now()]);return response()->json(['ok'=>true]);})->middleware('throttle:30,1');
+W03END
+cat >> public/style.css <<'W03END'
+
+.group19{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px;align-items:start}.group19 h3{margin-top:0}.group19 .panel{margin:0 0 16px}.people19{display:grid;gap:12px}.people19 .contact19:after{content:' · Đã nhắn';color:var(--accent)}#lines19{display:flex;flex-direction:column;gap:10px;overflow:auto;height:clamp(240px,46vh,510px);padding:15px 4px;border-block:1px solid var(--line);margin:14px 0;overflow-wrap:anywhere}#lines19>div{max-width:88%;white-space:pre-wrap;padding:10px 14px}#lines19 small{display:inline;color:inherit}#form19 textarea{min-width:0}.class17 .room19{padding:10px;text-align:center;border:1px solid var(--line);border-radius:12px}.class17 details{margin-top:6px}@media(max-width:800px){.group19{grid-template-columns:minmax(0,1fr)}}
+W03END
+printf '\n%s\n' "require __DIR__.'/rooms19.php';" >> routes/web.php
+sed -i 's/style.css?v=meet18/style.css?v=room19/g' resources/views/study.blade.php
+sed -i '/^    $bookings = /a\    if($account){$lessons=DB::table("lessons")->where("starts_at",">",now()->subHour())->orWhereIn("id",$bookings)->orWhere("account_id",$account->id)->orderBy("starts_at")->get();}' routes/study.php
+php -l routes/rooms19.php
+php -l routes/web.php
+php -l routes/study.php
+php -l resources/notes19.php
+php -l database/migrations/2026_12_13_000007_classrooms.php
+CLASS19
+
+RUN <<'ROOM20'
+set -e
+cat > resources/views/class19.blade.php <<'W03END'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ $lesson->title }} · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css?v=room19"><link rel="stylesheet" href="/room20.css"></head><body>
+@include('hlnav')
+@include('rail9')
+<main class="wrap room20"><div class="bar20"><a href="/study#lop">← Lớp học của tôi</a>@include('hldock')
+</div>
+@php($parts20 = explode(' · ', $lesson->title, 2))
+<section class="hero20"><div><strong>{{ count($parts20)>1?$parts20[0]:'Lớp trực tuyến' }}</strong><h2>{{ $parts20[1] ?? $parts20[0] }}</h2></div>
+@if($meet)<a href="{{ $meet }}" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="M15 10l7-4v12l-7-4Z"/></svg> Vào Google Meet ↗</a>@endif
+</section>
+@if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+<div class="group19"><div><section class="panel"><h3><i><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg></i>Tài liệu học tập</h3>
+@if($note)<p>{{ $note[0] }}</p><a download href="/class/{{ $lesson->id }}/notes">↓ Tải phiếu học tập (.html)</a><p><small>Mở ngoại tuyến hoặc chọn In → Lưu dưới dạng PDF.</small></p>@endif
+@foreach($files as $file)<p><a download href="/class/{{ $lesson->id }}/file/{{ $file->id }}">↓ {{ $file->title }} (PDF)</a></p>@endforeach
+@if(!$note && $files->isEmpty())<p>Chưa có tài liệu.</p>@endif
+@if($teacher)<form class="add" method="post" enctype="multipart/form-data" action="/class/{{ $lesson->id }}/file">@csrf<label>Tên tài liệu<input name="title" maxlength="120" required></label><label>PDF tối đa 1,5 MB<input type="file" accept="application/pdf" name="pdf" required></label><button>Chia sẻ với lớp</button></form>@endif</section>
+<section class="panel people19"><h3><i><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/></svg></i>Thành viên ({{ $members->count() }})</h3>
+@if(!$assigned)<p class="muted">Chưa có giảng viên phụ trách. </p>@endif
+<a class="{{ !$peer?'on20':'' }}" href="/class/{{ $lesson->id }}#talk19"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg> Nhóm lớp</a>
+@foreach($members as $member)
+@if($member==$account->id)<span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/></svg> Bạn · #{{ $member }}</span>@else<a class="{{ $peer==$member?'on20':'' }}" data-peer="{{ $member }}" href="/class/{{ $lesson->id }}?peer={{ $member }}#talk19"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/></svg>{{ $member==$lesson->account_id?'Giảng viên':'Học viên' }} #{{ $member }} · Nhắn riêng</a>@endif
+@endforeach</section></div>
+<section class="panel" id="talk19" data-me="{{ $account->id }}" data-teacher="{{ $lesson->account_id }}" data-url="/class/{{ $lesson->id }}/chat?peer={{ $peer }}"><h3><i><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></i>{{ $peer?('Nhắn riêng · '.($peer==$lesson->account_id?'Giảng viên':'Học viên').' #'.$peer):'Thảo luận nhóm lớp' }}</h3><small>{{ $peer?'Chỉ hai người trong cuộc trò chuyện xem được tin nhắn.':'Các thành viên trong lớp có thể đọc và trả lời.' }}</small><div id="lines19" role="log" aria-live="polite"></div><form class="write" id="form19" method="post">@csrf<textarea name="body" aria-label="Tin nhắn lớp" maxlength="1500" required rows="1" placeholder="Nhập tin nhắn…"></textarea><button>Gửi</button></form><small id="status19" role="status"></small></section></div></main></div>
+
+<script src="/room19.js?v=20"></script></body></html>
+W03END
+cat > public/room20.css <<'W03END'
+.room20{--wash:color-mix(in srgb,var(--accent) 8%,transparent);overflow-wrap:anywhere}.room20 a{text-decoration:none}.bar20,.hero20,.room20 h3,.hero20 a,.people19>a,.people19>span,.room20 a[download]{display:flex;align-items:center;gap:10px}.bar20,.hero20{justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}.bar20>a{font-weight:650;color:var(--accent)}.bar20 #hlDock{position:static;width:auto}.bar20 #hlDock .hlRail{display:flex;flex-direction:row;gap:8px}.bar20 .hlRail button{width:42px;height:42px}.bar20 #hlPanel{position:fixed;right:14px;bottom:14px;z-index:9999;max-width:calc(100vw - 28px)}
+.hero20{background:radial-gradient(circle at 77% 155%,transparent 19%,#aaffff44 19.2%,transparent 19.5%,transparent 24%,#aaffff33 24.2%,transparent 24.5%,transparent 30%,#aaffff22 30.2%,transparent 30.6%),linear-gradient(115deg,#102949,#075677 60%,#02877f);padding:clamp(20px,3vw,36px);border-radius:22px;gap:20px;color:white}.hero20>div{flex:1 1 340px}.hero20 strong{font-size:13px;color:#98f8eb;letter-spacing:.12em;text-transform:uppercase}.hero20 h2{font-size:clamp(22px,2vw,32px);line-height:1.25;margin:7px 0 0;color:white}.hero20 a{background:#fff;color:#064e58;padding:13px 18px;border-radius:14px;font-weight:750;box-shadow:0 6px 20px #06213933}
+.room20 .panel{padding:20px;box-shadow:0 7px 23px #07306009;border-radius:19px;min-width:0}.room20 h3{font-size:18px;line-height:1.3;margin:0 0 12px}.room20 h3 i,.empty20 svg{display:grid;place-items:center;color:var(--accent);background:var(--wash);border-radius:12px;padding:9px}.people19 h3 i{background:#efeaff;color:#6849ba}.room20 p,.room20 .people19{font-size:15px;line-height:1.6}.room20 a[download]{background:var(--wash);color:var(--accent);font-weight:700;font-size:15px;border-radius:12px;padding:12px 14px}.room20 small{font-size:13px;line-height:1.5}.room20 p:last-child{margin:10px 0 0}.room20 .people19{gap:5px;max-height:350px;overflow:auto}.people19 .muted{margin:0 0 6px;font-size:14px}.people19>a,.people19>span{padding:9px 12px;border-radius:11px}.people19 a:hover,.people19 .on20{background:var(--wash);color:var(--accent);font-weight:700}.room20 a:hover{text-decoration:underline}.room20 svg{flex:none}
+.room20 .group19{align-items:stretch}.room20 #talk19{display:flex;flex-direction:column;scroll-margin-top:130px}.room20 #talk19 h3{margin-bottom:5px}.room20 #lines19{flex:1 1 280px;min-height:230px;background:linear-gradient(var(--wash),transparent);border:0;border-radius:14px;padding:14px}.empty20{display:grid;justify-items:center;text-align:center;margin:auto;gap:6px;font-size:14px;color:var(--muted)}.empty20 b{font-size:18px;color:var(--ink)}.empty20 svg{box-sizing:content-box;padding:16px;border-radius:50%;margin-bottom:9px}.room20 #form19{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin:0}.room20 #form19 textarea{width:100%;min-height:48px;resize:vertical;padding:12px 15px;border-radius:16px;font-size:16px}.room20 #form19 button{border-radius:16px;min-height:48px;padding:10px 20px}@media(max-width:900px){.room20 .group19{grid-template-columns:minmax(0,1fr)}.room20 .panel{padding:15px}.hero20 a{justify-content:center;width:100%}.room20 #lines19{flex:none;height:320px}}
+W03END
+cat > public/room19.js <<'W03END'
+(()=>{const t=document.querySelector('#talk19'),f=document.querySelector('#form19'),log=document.querySelector('#lines19'),status=document.querySelector('#status19'),q=f.querySelector('textarea'),b=f.querySelector('button'),url=t.dataset.url;let latest=-1,seq=0;
+async function load(){const n=++seq;try{const r=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(n!==seq)return;data.contacts.forEach(i=>document.querySelector('[data-peer="'+i+'"]')?.classList.add('contact19'));const id=data.lines.at(-1)?.id||0;if(id===latest)return;const go=latest<0||log.scrollTop+log.clientHeight>=log.scrollHeight-60;latest=id;log.replaceChildren();if(!id)log.innerHTML='<section class="empty20"><svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg><b>Bắt đầu trò chuyện</b><span>Gửi lời chào hoặc đặt câu hỏi về bài học.</span></section>';for(const m of data.lines){const div=document.createElement('div'),s=document.createElement('small');div.className=m.sender==t.dataset.me?'me13':'ai13';s.textContent=(m.sender==t.dataset.me?'Bạn':m.sender==t.dataset.teacher?'Giảng viên':'Học viên #'+m.sender)+' · '+new Date(m.created_at.replace(' ','T')+'Z').toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});div.append(s,document.createElement('br'),document.createTextNode(m.body));log.append(div)}if(go)log.scrollTop=log.scrollHeight;}catch{status.textContent='Chưa tải được tin nhắn. Kiểm tra kết nối hoặc đăng nhập lại.'}}
+f.onsubmit=async e=>{e.preventDefault();if(!q.value.trim()||b.disabled)return;b.disabled=true;const value=q.value;try{const r=await fetch(url,{method:'POST',body:new FormData(f),headers:{Accept:'application/json'}});if(!r.ok||!(await r.json()).ok)throw Error();if(value===q.value)q.value='';status.textContent='Đã gửi';await load();log.scrollTop=log.scrollHeight}catch{status.textContent='Không gửi được. Nội dung vẫn được giữ để thử lại.'}finally{b.disabled=false}};load();setInterval(()=>{if(!document.hidden)load()},5000)})();
+W03END
+ROOM20
+
+RUN <<'SHOP21'
+cat > resources/views/quick6.blade.php <<'W03END'
+<nav class="shortcuts" aria-label="Khám phá nhanh"><button type="button" class="shop21" aria-expanded="false" aria-controls="kinds21"><span style="color:#096076;background:#ddf6f9"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11v10h16V11M5 3h14l3 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1zM10 21v-6h4v6"/></svg></span>Cửa hàng <i aria-hidden="true">⌄</i></button><a href="/study#lop"><span style="color:#127c59;background:#dff8eb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l10-5 10 5-10 5zM6 10v6q6 6 12 0v-6M22 8v9"/></svg></span>Lớp online</a><a href="/discussion"><span style="color:#355fc1;background:#e3edff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></span>Thảo luận</a><a href="/exchange"><span style="color:#b33464;background:#ffe4ef"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg></span>Trao đổi tài liệu và đồ dùng</a><div id="kinds21" hidden><a href="/?kind=Giáo%20trình#hoclieu"><span style="color:#007e95;background:#dbf6fa"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg></span>Giáo trình</a><a href="/?kind=Tham%20khảo#hoclieu"><span style="color:#7751c3;background:#eee7ff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>Tham khảo</a><a href="/?kind=Học%20cụ#hoclieu"><span style="color:#bc5123;background:#ffebdb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M5 15l4 4"/></svg></span>Học cụ</a></div></nav><style>.shop21.shop21{display:flex;background:transparent;color:var(--ink);border:0;box-shadow:none;padding:8px 9px;gap:10px;align-items:center;font-size:15px;font-weight:650;cursor:pointer;border-radius:12px;justify-content:flex-start;width:100%}.shop21 i{font-style:normal;margin-left:auto;line-height:1;transition:transform .2s}.shop21[aria-expanded=true] i{transform:rotate(180deg)}.shop21:hover,.shop21[aria-expanded=true],#kinds21 a:hover,#kinds21 a[aria-current]{background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}.rail9 .shop21 span{display:grid;place-items:center;width:36px;height:36px;border-radius:12px}.rail9 #kinds21{margin:4px 0 6px 26px;border-left:2px solid var(--line);padding-left:8px}.rail9 #kinds21 a span{flex-basis:29px;height:29px;border-radius:9px}.rail9 #kinds21 svg{width:17px}.rail9 #kinds21 a{font-size:14px;gap:8px}.wrap nav.shortcuts{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}.shortcuts .shop21{display:grid;justify-items:center;justify-content:center;padding:0 4px 6px;gap:8px;line-height:inherit}.shortcuts .shop21 span{grid-column:1/3}.shortcuts #kinds21:not([hidden]){display:grid;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);padding-top:12px}.shortcuts #kinds21 a{padding:8px 2px;border-radius:14px;font-size:14px}.shortcuts #kinds21 span{height:38px;width:38px;border-radius:12px}.shortcuts #kinds21 svg{width:20px}@media(max-width:600px){.wrap nav.shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcuts #kinds21 a{font-size:13px}}</style>
+<script>(()=>{const b=document.querySelector('.shop21'),panel=document.getElementById('kinds21');function show(v){panel.hidden=!v;b.setAttribute('aria-expanded',String(v))}b.onclick=()=>show(panel.hidden);const kind=new URLSearchParams(location.search).get('kind');for(const a of panel.querySelectorAll('a'))if(a.textContent.trim()===kind){a.setAttribute('aria-current','page');show(true)}})()</script>
+W03END
+cat > resources/views/rail9.blade.php <<'W03END'
+@if(!request()->is('/'))
+<div class="layout9"><aside class="rail9"><details id="menu9" open><summary><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg> Danh mục <span aria-hidden="true">⌄</span></summary>
+<nav aria-label="Danh mục học liệu"><div><div style="display:flex;align-items:center"><a style="flex:1" href="/#hoclieu"><span style="color:#096076;background:#ddf6f9"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11v10h16V11M5 3h14l3 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1zM10 21v-6h4v6"/></svg></span>Cửa hàng</a><button type="button" class="shop21" style="width:40px" aria-label="Danh mục cửa hàng" aria-expanded="false" aria-controls="kinds21"><i aria-hidden="true">⌄</i></button></div><div id="kinds21" hidden><a href="/?kind=Giáo%20trình#hoclieu"><span style="color:#007e95;background:#dbf6fa"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg></span>Giáo trình</a><a href="/?kind=Tham%20khảo#hoclieu"><span style="color:#7751c3;background:#eee7ff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>Tham khảo</a><a href="/?kind=Học%20cụ#hoclieu"><span style="color:#bc5123;background:#ffebdb"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M5 15l4 4"/></svg></span>Học cụ</a></div></div><a href="/study#lop"><span style="color:#127c59;background:#dff8eb"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l10-5 10 5-10 5zM6 10v6q6 6 12 0v-6M22 8v9"/></svg></span>Lớp online</a><a href="/discussion"><span style="color:#355fc1;background:#e3edff"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></span>Thảo luận</a><a href="/exchange"><span style="color:#b33464;background:#ffe4ef"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h17l-5-5M21 17H4l5 5"/></svg></span>Trao đổi tài liệu và đồ dùng</a></nav><div class="sep9">Lối tắt của bạn</div><nav aria-label="Lối tắt của bạn">
+<a href="/study"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l10-5 10 5-10 5zM6 10v6q6 6 12 0v-6M22 8v9"/></svg></span>Góc học tập</a><a href="/assistant"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></span>Trợ lý</a><a href="/cart"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 3h3l3 13h11l3-10H6M10 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0M20 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg></span>Giỏ hàng</a><a href="/notifications"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 3 4 0"/></svg></span>Thông báo</a><a href="/notifications?saved=1"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21L3 12C-2 4 7 0 12 6c5-6 14-2 9 6z"/></svg></span>Yêu thích</a><a href="/account"><span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/></svg></span>Tài khoản</a>
+</nav></details></aside><style>.shop21.shop21{display:flex;background:transparent;color:var(--ink);border:0;box-shadow:none;padding:8px 9px;gap:10px;align-items:center;font-size:15px;font-weight:650;cursor:pointer;border-radius:12px;justify-content:flex-start;width:100%}.shop21 i{font-style:normal;margin-left:auto;line-height:1;transition:transform .2s}.shop21[aria-expanded=true] i{transform:rotate(180deg)}.shop21:hover,.shop21[aria-expanded=true],#kinds21 a:hover,#kinds21 a[aria-current]{background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}.rail9 .shop21 span{display:grid;place-items:center;width:36px;height:36px;border-radius:12px}.rail9 #kinds21{margin:4px 0 6px 26px;border-left:2px solid var(--line);padding-left:8px}.rail9 #kinds21 a span{flex-basis:29px;height:29px;border-radius:9px}.rail9 #kinds21 svg{width:17px}.rail9 #kinds21 a{font-size:14px;gap:8px}.wrap nav.shortcuts{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}.shortcuts .shop21{display:grid;justify-items:center;justify-content:center;padding:0 4px 6px;gap:8px;line-height:inherit}.shortcuts .shop21 span{grid-column:1/3}.shortcuts #kinds21:not([hidden]){display:grid;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);padding-top:12px}.shortcuts #kinds21 a{padding:8px 2px;border-radius:14px;font-size:14px}.shortcuts #kinds21 span{height:38px;width:38px;border-radius:12px}.shortcuts #kinds21 svg{width:20px}@media(max-width:600px){.wrap nav.shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcuts #kinds21 a{font-size:13px}}</style>
+<script>(()=>{const b=document.querySelector('.shop21'),panel=document.getElementById('kinds21');function show(v){panel.hidden=!v;b.setAttribute('aria-expanded',String(v))}b.onclick=()=>show(panel.hidden);const kind=new URLSearchParams(location.search).get('kind');for(const a of panel.querySelectorAll('a'))if(a.textContent.trim()===kind){a.setAttribute('aria-current','page');show(true)}})()</script>
+<script>(()=>{const m=document.getElementById('menu9'),small=matchMedia('(max-width: 1050px)');function size(){m.open=!small.matches}size();small.addEventListener('change',size);const links=[...m.querySelectorAll('a')];const here=links.find(a=>a.pathname===location.pathname&&a.search===location.search&&a.hash===location.hash)||links.find(a=>a.pathname===location.pathname&&!a.search&&!a.hash);if(here){here.setAttribute('aria-current','page');if(m.open&&here.offsetTop>m.clientHeight-55)m.scrollTop=here.offsetTop-m.clientHeight+65}})()</script>
+@endif
+W03END
+SHOP21
+
+RUN <<'LINKS22'
+set -e
+sed -i '/<a class="room19"/c\<div class="actions22"><a href="/class/{{ $lesson->id }}#notes22"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg>Tài liệu</a><a href="/class/{{ $lesson->id }}#talk19"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg>Trao đổi</a></div>' resources/views/classes17.blade.php
+sed -i 's/<div class="group19"><div><section class="panel">/<div class="group19"><div><section class="panel" id="notes22">/' resources/views/class19.blade.php
+sed -i 's/style.css?v=room19/style.css?v=links22/g' resources/views/study.blade.php resources/views/class19.blade.php
+cat >> public/style.css <<'W03END'
+
+.class17 .actions22{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:8px}.actions22 a{display:flex;align-items:center;justify-content:center;gap:6px;min-height:45px;padding:6px 3px;box-sizing:border-box;border-radius:12px;background:var(--surface);border:1px solid var(--line);color:var(--accent);font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap}.actions22 a:last-child{color:var(--ink);background:color-mix(in srgb,#9282ff 12%,var(--surface));border-color:color-mix(in srgb,#9282ff 35%,var(--line))}.actions22 a:last-child svg{color:color-mix(in srgb,#9583ff 65%,var(--ink))}.actions22 a:is(:focus-visible,:hover){border-color:currentColor;box-shadow:0 3px 10px #18255818}#notes22{scroll-margin-top:130px}
+W03END
+grep -q actions22 resources/views/classes17.blade.php
+grep -q notes22 resources/views/class19.blade.php
+LINKS22
+
+RUN <<'ROOMLINK23'
+set -e
+sed -i '/<div class="actions22">/c\<a class="room23" href="/class/{{ $lesson->id }}"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg><span>Tài liệu &amp; trao đổi</span></a>' resources/views/classes17.blade.php
+sed -i 's/style.css?v=links22/style.css?v=room23/g' resources/views/study.blade.php
+cat >> public/style.css <<'STYLE23'
+.class17>a.room23{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;box-sizing:border-box;padding:10px 6px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--accent) 10%,var(--surface));font-size:15px;font-weight:700;line-height:1.4;text-align:center;text-decoration:none;color:var(--accent)}.room23 svg{flex:none}.class17>a.room23:is(:hover,:focus-visible){text-decoration:none;border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
+STYLE23
+grep -q room23 resources/views/classes17.blade.php
+ROOMLINK23
