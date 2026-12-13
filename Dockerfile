@@ -150,3 +150,135 @@ sed -i '/^<section class="panel" id="troly"/,/^<\/section>/c@include('"'"'tutor'
 sed -i 's|style.css?v=feed3|style.css?v=frame4|g' resources/views/*.blade.php
 grep -q "@include('tutor')" resources/views/study.blade.php
 W03LAYOUT
+
+RUN <<'W03DOCK'
+set -e
+cat >> public/style.css <<'W03END'
+
+#hlDock{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));right:16px;z-index:1000;display:flex;align-items:flex-end;gap:12px;pointer-events:none}#hlDock>*{pointer-events:auto}#hlDock [hidden]{display:none!important}.hlRail{display:grid;gap:10px}.hlRail button{border-radius:50%;width:52px;height:52px;display:grid;place-items:center;padding:0;background:var(--surface);color:var(--accent);border:1px solid var(--line);box-shadow:0 4px 18px #03152336}.hlRail button:last-child,.hlRail button[aria-expanded=true]{background:var(--accent);color:var(--button-ink)}.hlRail button:hover{transform:translateY(-2px)}#hlPanel{width:min(408px,calc(100vw - 100px));height:min(570px,calc(100dvh - 48px));border-radius:20px;border:1px solid var(--line);background:var(--surface);box-shadow:0 10px 42px #03152344;overflow:hidden;display:flex;flex-direction:column}.hlTop{display:flex;align-items:center;border-bottom:1px solid var(--line);padding:9px 12px 9px 18px;gap:4px}.hlTop strong{flex:1}.hlTop button,.hlTop a{display:grid;place-items:center;background:transparent;color:var(--accent);padding:0;width:34px;height:34px;font-size:23px;cursor:pointer}#hlFrames{flex:1;min-height:0}#hlFrames iframe{display:block;width:100%;height:100%;border:none}.mini header,.mini #hlDock,.mini #thaoluan h2,.mini #troly h2{display:none!important}html.mini main.wrap{padding:12px;margin:0;width:100%}.mini #thaoluan,.mini #troly{margin:0}.mini #thaoluan .panel,.mini #troly.panel{padding:12px}.mini .actions{font-size:14px}.mini .actions button{font-size:14px}.hlTabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.hlTabs a{padding:10px 16px;border-radius:24px;border:1px solid var(--line)}.hlTabs a.active{background:var(--accent);color:var(--button-ink)}.hlUpdate{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.hlUpdate strong{color:var(--accent)}main.wrap{padding-bottom:140px}#hlRec{margin:28px 0}.hlPage{max-width:760px;margin:auto}.hlPage #thaoluan{margin:0 auto}header .bar nav{display:flex;flex-wrap:wrap;gap:16px}
+@media(max-width:720px){#hlDock{right:10px;bottom:12px;flex-direction:column;gap:8px}.hlRail{display:flex}.hlRail button{height:44px;width:44px}#hlPanel{width:calc(100vw - 20px);height:min(570px,calc(100dvh - 84px))}header .bar nav{gap:8px 14px;font-size:14px}main.wrap{padding-bottom:90px}}
+W03END
+cat > public/hl-dock.js <<'W03END'
+(()=>{
+const id=s=>document.getElementById(s),box=id('hlPanel'),buttons=[...document.querySelectorAll('[data-chat]')];let current;
+function minimize(){box.hidden=true;buttons.forEach(b=>b.setAttribute('aria-expanded','false'));current?.focus({preventScroll:true})}
+id('hlMin').onclick=minimize;id('hlClose').onclick=()=>{id('frame-'+current.dataset.chat)?.remove();minimize()};
+buttons.forEach(b=>b.onclick=()=>{if(current===b&&!box.hidden)return minimize();current=b;let key=b.dataset.chat,title=b.getAttribute('aria-label');buttons.forEach(t=>t.setAttribute('aria-expanded',String(t===b)));id('hlTitle').textContent=title;id('hlOpen').href='/'+key;let f=id('frame-'+key);if(!f){f=document.createElement('iframe');f.id='frame-'+key;f.title=title;f.src='/'+key;id('hlFrames').append(f)}for(const el of id('hlFrames').children)el.hidden=el!==f;box.hidden=false});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden)minimize()});
+if(location.pathname==='/'&&location.hash==='#thaoluan')buttons[0].click();if(location.pathname==='/'&&location.hash==='#gio')location.replace('/cart');
+})();
+W03END
+cat > resources/views/hlnav.blade.php <<'W03END'
+<header><div class="wrap bar"><a class="brand" href="/">Học Liệu<span>.</span></a><nav><a href="/#hoclieu">Cửa hàng</a><a href="/study">Góc học tập</a><a href="/cart">Giỏ hàng @if(array_sum(session('cart',[])))({{ array_sum(session('cart',[])) }})@endif</a><a href="/notifications">Thông báo</a><a href="/account">{{ $account ? 'Tài khoản' : 'Đăng nhập' }}</a></nav>@include('partials.theme')</div></header>
+W03END
+cat > resources/views/hldock.blade.php <<'W03END'
+<aside id="hlDock" aria-label="Trao đổi và học tập">
+<div id="hlPanel" hidden><div class="hlTop"><strong id="hlTitle"></strong><a id="hlOpen" aria-label="Mở trang riêng" title="Mở trang riêng">↗</a><button type="button" aria-label="Thu nhỏ" id="hlMin">−</button><button type="button" aria-label="Đóng" id="hlClose">×</button></div><div id="hlFrames"></div></div>
+<div class="hlRail"><button type="button" data-chat="discussion" aria-label="Thảo luận" title="Thảo luận" aria-expanded="false"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11Z"/><path d="M7 10h10M7 14h6"/></svg></button><button type="button" data-chat="assistant" aria-label="Trợ lý" title="Trợ lý" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 1v8M15 5h8"/></svg></button></div></aside>
+<script src="/hl-dock.js" defer></script>
+W03END
+cat > resources/views/hlinbox.blade.php <<'W03END'
+<h1>Thông báo</h1>
+<nav class="hlTabs"><a class="{{ request()->boolean('saved')?'':'active' }}" href="/notifications">Cập nhật</a><a class="{{ request()->boolean('saved')?'active':'' }}" href="/notifications?saved=1">♡ Yêu thích ({{ count($favorites) }})</a></nav>
+@if(!$account)
+<section class="panel"><a href="/account">Đăng nhập để xem thông báo và sản phẩm yêu thích</a></section>
+@elseif(request()->boolean('saved'))
+@php
+$products=$products->only($favorites);
+@endphp
+@if($products->isEmpty())
+<p class="panel">Bạn chưa lưu sản phẩm nào. <a href="/#hoclieu">Xem học liệu</a></p>
+@else
+@include('hlcards')
+@endif
+@else
+@php
+$states=['paid'=>'Đã thanh toán','pending'=>'Chờ thanh toán','cancelled'=>'Đã hủy','placed_demo'=>'Chờ đóng gói','packing'=>'Đang đóng gói','shipped'=>'Đã gửi','delivered'=>'Đã giao'];
+$updates=DB::table('shop_orders as s')->join('orders as o','o.id','=','s.order_id')->where('o.account_id',$account->id)->select('s.*')->orderByDesc('s.id')->limit(40)->get();
+$responses=DB::table('discussion_replies as r')->join('discussions as d','d.id','=','r.discussion_id')->where('d.account_id',$account->id)->where('r.account_id','<>',$account->id)->select('r.*')->orderByDesc('r.id')->limit(15)->get();
+@endphp
+<h2>Trạng thái đơn hàng</h2>
+@forelse($updates as $u)
+<a class="panel hlUpdate" href="/account"><span>Đơn #{{ $u->order_id }} · {{ $u->shop_name }}</span><strong>{{ $states[$u->status]??$u->status }}</strong></a>
+@empty
+<p class="panel">Chưa có cập nhật đơn hàng.</p>
+@endforelse
+<h2>Phản hồi thảo luận</h2>
+@forelse($responses as $r)
+<a class="panel hlUpdate" href="/discussion?thread={{ $r->discussion_id }}#post-{{ $r->discussion_id }}"><strong>Thành viên #{{ $r->account_id }} đã bình luận</strong><span>{{ Illuminate\Support\Str::limit($r->body,120) }}</span></a>
+@empty
+<p class="panel">Chưa có bình luận mới.</p>
+@endforelse
+<script>document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.querySelector('#hlPanel')?.hidden)location.reload()})</script>
+@endif
+W03END
+cat > /tmp/split.php <<'W03END'
+<?php
+function cut5($s,$a,$b){$i=strpos($s,$a);$j=strpos($s,$b,$i);if($i===false||$j===false)throw new Exception($a);return substr($s,$i,$j-$i);}
+$dir='resources/views/';$f=$dir.'market.blade.php';$s=file_get_contents($f);
+$cards=cut5($s,'<div class="{{ request(\'product_id\')','</section>');
+file_put_contents($dir.'hlcards.blade.php',$cards);
+$home=cut5($s,'<section class="hero"','<section id="gio"');
+$cart=cut5($s,'<section id="gio"',"@include('feed')");
+$cart=str_replace('/#gio','/cart',$cart);
+$pages=<<<'BLADE'
+@if(request()->is('cart'))
+@if ($errors->any())<div class="notice" role="alert">{{ $errors->first() }}</div>@endif
+%%cart%%
+@php
+$items=collect($cart)->flatMap(fn($shop)=>$shop['items'])->pluck('variant');
+$skip=$items->pluck('product_id')->merge(DB::table('variants')->whereIn('id',array_keys(session('cart',[])))->pluck('product_id'))->all();
+$products=$products->except($skip)->filter(fn($v)=>$v->sum('stock')>0)->sortByDesc(fn($v)=>$items->pluck('course')->contains($v->first()->course)?1:0)->take(4);
+@endphp
+@if($products->isNotEmpty())
+<section id="hlRec"><h2>Gợi ý cho bạn</h2>
+@include('hlcards')
+</section>
+@endif
+@elseif(request()->is('notifications'))
+@include('hlinbox')
+@elseif(request()->is('discussion')||request()->is('assistant'))
+<div class="hlPage">
+@if ($errors->any())<p class="notice" role="alert">{{ $errors->first() }}</p>@endif
+@if(request()->is('discussion'))
+@include('feed')
+@else
+@include('tutor')
+@endif
+</div>
+@else
+%%home%%
+@endif
+BLADE;
+$s=substr($s,0,strpos($s,'<section class="hero"')).str_replace(['%%cart%%','%%home%%'],[$cart,$home],$pages)."\n</main>\n<footer class=\"wrap\">Học Liệu · W03</footer>\n</body></html>";
+$s=str_replace('<small>',"@unless(request()->is('discussion','assistant'))\n<small>",$s);
+$s=str_replace('</small>',"</small>\n@endunless",$s);
+$s=str_replace('Học Phần | Sàn học liệu',"{{ ['cart'=>'Giỏ hàng','notifications'=>'Thông báo','discussion'=>'Thảo luận','assistant'=>'Trợ lý'][request()->path()]??'Sàn học liệu' }} · Học Liệu",$s);
+file_put_contents($f,$s);
+foreach(['account','study','market'] as $name){
+ $file=$dir.$name.'.blade.php';$s=file_get_contents($file);
+ $s=preg_replace('~<header>.*?</header>~s',"@include('hlnav')\n",$s);
+ $s=str_replace(['Học Phần','style.css?v=frame4','</body>','</head>'],['Học Liệu','style.css?v=dock5',"\n@include('hldock')\n</body>",'<script>if(self!==top)document.documentElement.classList.add("mini")</script></head>'],$s);
+ if($name==='study')$s=str_replace("@include('tutor')",'<a href="/assistant" class="button">Mở trợ lý Toán rời rạc ↗</a>',$s);
+ file_put_contents($file,$s);
+}
+$r=file_get_contents('routes/web.php');
+$r=str_replace("Route::get('/', function (Request \$request, Checkout \$checkout) {", <<<'PHP5'
+$hlPage = function (Request $request, Checkout $checkout) {
+    if($request->is('/')&&$request->boolean('saved'))return redirect('/notifications?saved=1');
+    if($request->is('/')&&$request->filled('buy'))return redirect('/cart?buy='.$request->integer('buy'));
+PHP5,$r);
+$r=preg_replace('~\n\}\);\s*Route::post\(\x27/cart\x27,~',"\n};\nforeach(['/','/cart','/discussion','/assistant','/notifications'] as \$path)Route::get(\$path,\$hlPage);\nRoute::post('/cart',",$r,1);
+$r=str_replace(["if(\$request->boolean('saved'))","'/?buy=","'/#gio","'/#don","'/#thaoluan","'/#post-"],["if(false)","'/cart?buy=","'/cart#gio","'/cart#don","'/discussion#thaoluan","'/discussion#post-"],$r);
+$r=preg_replace('~^    if\(false\).*favorites.*$~m','',$r);
+$r=str_replace("DB::table('discussions')->latest()->limit(20)","DB::table('discussions')->when(\$request->integer('thread'),fn(\$query,\$id)=>\$query->where('id',\$id))->latest()->limit(20)",$r);
+if(!str_contains($r,'$hlPage = function')||!str_contains($r,'Route::get($path,$hlPage)'))throw new Exception('route');
+file_put_contents('routes/web.php',$r);
+$file='routes/study.php';file_put_contents($file,str_replace(['/study#troly','/#post-'],['/assistant#troly','/discussion#post-'],file_get_contents($file)));
+$file=$dir.'feed.blade.php';file_put_contents($file,str_replace('href="/account"','target="_top" href="/account"',file_get_contents($file)));
+W03END
+php /tmp/split.php
+php -l routes/web.php
+php -l routes/study.php
+rm /tmp/split.php
+W03DOCK
