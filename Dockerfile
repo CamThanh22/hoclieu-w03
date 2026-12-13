@@ -913,3 +913,20 @@ W03END
 php -l routes/web.php
 php -l database/migrations/2026_12_13_000005_exchange_market.php
 MARKET16
+
+RUN <<'SORT16'
+set -e
+cat > /tmp/sort16.php <<'W03END'
+<?php
+$f='routes/web.php';$s=file_get_contents($f);
+$s=str_replace("->orderByRaw('CASE WHEN price IS NULL THEN 1 ELSE 0 END')->orderBy('price',\$request->query('sort'))", "->orderByRaw(\"CASE WHEN mode='Đổi' THEN 1 ELSE 0 END\")->orderByRaw(\"COALESCE(price,0) \".(\$request->query('sort')==='asc'?'ASC':'DESC'))",$s);
+$s=str_replace(' if(!(clone $deals)->where(\'buyer\',$u->id)->exists())', <<<'RETRY'
+ $prior=(clone $deals)->where('buyer',$u->id)->first();
+ if($prior && $prior->state==='cancelled')$deals->where('id',$prior->id)->update($m+['state'=>'waiting','updated_at'=>now()]);
+ if(!$prior)
+RETRY,$s);
+file_put_contents($f,$s);
+$f='resources/views/exchange.blade.php';$s=file_get_contents($f);file_put_contents($f,str_replace("->where('buyer',\$account->id)->exists()","->where('buyer',\$account->id)->where('state','!=','cancelled')->exists()",$s));
+W03END
+php /tmp/sort16.php && php -l routes/web.php && rm /tmp/sort16.php
+SORT16
