@@ -535,3 +535,31 @@ sed -i "s@'instructions'=>'.*',@'instructions'=>'Bạn là trợ lý học tập
 grep -q 'trợ lý học tập đa môn' routes/study.php
 php -l routes/study.php
 TUTOR10
+
+RUN <<'DIAG12'
+set -e
+cat > /tmp/diag12.php <<'W03END'
+<?php
+$f='routes/study.php';$s=file_get_contents($f);
+$start=strpos($s,"        return redirect('/assistant#troly')->withErrors(['question'=>'Trợ lý chưa trả lời được.");
+if($start===false)throw new Exception('missing handler');
+$end=strpos($s,"\n",$start);
+$handler=<<<'HANDLER'
+        $code=$response->json('error.code')?:$response->json('error.type');
+        $hint=match(true){
+          $code==='insufficient_quota'=>'OpenAI báo không đủ hạn mức API (insufficient_quota). Kiểm tra số dư và giới hạn sử dụng.',
+          in_array($code,['api_key_spend_limit_exceeded','project_spend_limit_exceeded','organization_spend_limit_exceeded','billing_hard_limit_reached'],true)=>'Đã chạm giới hạn chi tiêu API.',
+          $code==='model_not_found'=>'Dự án chưa truy cập được mô hình đã chọn.',
+          $code==='invalid_api_key'=>'OpenAI không nhận khóa API (invalid_api_key).',
+          $response->status()===401||$response->status()===403=>'OpenAI từ chối xác thực hoặc quyền gọi mô hình.',
+          $response->status()===429=>'OpenAI đang giới hạn yêu cầu. Hãy thử lại sau.',
+          default=>'Chưa nhận được câu trả lời từ OpenAI.'
+        };
+        return redirect('/assistant#troly')->withErrors(['question'=>$hint.' (HTTP '.$response->status().')'])->withInput($request->only('question'));
+HANDLER;
+file_put_contents($f,substr($s,0,$start).$handler.substr($s,$end));
+W03END
+php /tmp/diag12.php
+php -l routes/study.php
+rm /tmp/diag12.php
+DIAG12
