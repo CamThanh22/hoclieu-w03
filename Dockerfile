@@ -1254,3 +1254,16 @@ cat > resources/views/rail9.blade.php <<'W03END'
 @endif
 W03END
 SHOP21
+
+RUN <<'LINKS22'
+set -e
+sed -i '/<a class="room19"/c\<div class="actions22"><a href="/class/{{ $lesson->id }}#notes22"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg>Tài liệu</a><a href="/class/{{ $lesson->id }}#talk19"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg>Trao đổi</a></div>' resources/views/classes17.blade.php
+sed -i 's/<div class="group19"><div><section class="panel">/<div class="group19"><div><section class="panel" id="notes22">/' resources/views/class19.blade.php
+sed -i 's/style.css?v=room19/style.css?v=links22/g' resources/views/study.blade.php resources/views/class19.blade.php
+cat >> public/style.css <<'W03END'
+
+.class17 .actions22{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:8px}.actions22 a{display:flex;align-items:center;justify-content:center;gap:6px;min-height:45px;padding:6px 3px;box-sizing:border-box;border-radius:12px;background:var(--surface);border:1px solid var(--line);color:var(--accent);font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap}.actions22 a:last-child{color:var(--ink);background:color-mix(in srgb,#9282ff 12%,var(--surface));border-color:color-mix(in srgb,#9282ff 35%,var(--line))}.actions22 a:last-child svg{color:color-mix(in srgb,#9583ff 65%,var(--ink))}.actions22 a:is(:focus-visible,:hover){border-color:currentColor;box-shadow:0 3px 10px #18255818}#notes22{scroll-margin-top:130px}
+W03END
+grep -q actions22 resources/views/classes17.blade.php
+grep -q notes22 resources/views/class19.blade.php
+LINKS22
