@@ -491,3 +491,47 @@ for name in market account study exchange; do
   grep -q "@include('rail9')" "$file"
 done
 SIDE9
+
+RUN <<'TUTOR10'
+set -e
+cat > resources/views/tutor.blade.php <<'W03END'
+<section class="panel" id="troly"><h2>Trợ lý học tập</h2>
+@if ($account?->role === 'buyer' && config('study.key'))
+<p class="muted">AI OpenAI · Câu hỏi sẽ được gửi đến OpenAI.</p>
+<form class="add" action="/study/ask" method="post">@csrf
+<label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" name="question" maxlength="800" rows="3" required></textarea><button>Hỏi trợ lý AI</button></form>
+@if (session('study_answer'))<p class="reply" role="status">{{ session('study_answer') }}</p>@endif
+@else
+<p class="muted" id="engine">Tra cứu trên thiết bị · Chọn chủ đề hoặc nhập câu hỏi. Không dùng AI tạo sinh trong chế độ tra cứu.</p>
+<div class="samples"><button type="button">Khóa chính và khóa ngoại</button><button type="button">KNN</button><button type="button">Naive Bayes</button><button type="button">Đệ quy</button><button type="button">Ngăn xếp và hàng đợi</button><button type="button">TCP và UDP</button><button type="button">Tiến trình và luồng</button><button type="button">Tìm kiếm nhị phân</button><button type="button">Quy nạp</button></div>
+<form class="add" id="localTutor"><label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" maxlength="800" rows="3" required placeholder="Ví dụ: Khóa chính và khóa ngoại khác nhau thế nào?"></textarea><button id="askLocal" disabled>Tra cứu lời giải</button></form>
+<div class="reply" role="status" id="answer" hidden></div>
+<script src="/tutor-w03.js?v=multi10" defer></script>
+@endif
+</section>
+W03END
+cat > public/tutor-w03.js <<'W03END'
+(()=>{
+const by=id=>document.getElementById(id),q=by('question'),out=by('answer'),btn=by('askLocal'),form=by('localTutor');
+const notes=[["khoa chinh|khoa ngoai|primary key|foreign key","Khóa chính và khóa ngoại\nKhóa chính định danh duy nhất mỗi dòng và không nhận NULL. Khóa ngoại tham chiếu đến khóa của bảng liên quan. Ví dụ SinhVien.MaSV là khóa chính, DangKy.MaSV là khóa ngoại để mỗi lượt đăng ký gắn với sinh viên tồn tại."],["knn|k nn|lang gieng gan nhat","KNN\nKNN phân lớp bằng cách tìm k mẫu gần nhất. Chuẩn hóa đặc trưng nếu thang đo khác nhau, tính khoảng cách, chọn k khoảng cách nhỏ nhất rồi bỏ phiếu. Ví dụ k = 3, nhãn A, B, A cho dự đoán A."],["naive bayes","Naive Bayes\nVới từng lớp C, nhân P(C) với tích các xác suất P(xᵢ | C), rồi chọn lớp có điểm lớn nhất. Phương pháp giả định các thuộc tính độc lập có điều kiện khi biết lớp."],["de quy|recursion","Đệ quy\nHàm đệ quy gọi lại chính nó với bài toán nhỏ hơn. Phải có điểm dừng. Ví dụ 0! = 1 và n! = n × (n−1)! với n nguyên dương. Tính 3! = 3 × 2 × 1 × 1 = 6."],["ngan xep|hang doi|stack|queue","Ngăn xếp và hàng đợi\nNgăn xếp lấy phần tử vào sau ra trước. Hàng đợi lấy phần tử vào trước ra trước. Thêm A rồi B, ngăn xếp lấy B trước còn hàng đợi lấy A trước."],["tcp|udp","TCP và UDP\nTCP cung cấp luồng byte có thứ tự, có xác nhận và truyền lại khi mất dữ liệu. UDP gửi từng datagram, không tự bảo đảm thứ tự hoặc giao thành công. Ví dụ truyền tệp qua SSH dùng TCP, thoại thời gian thực thường dùng UDP."],["tien trinh|luong trong he dieu hanh|process|thread","Tiến trình và luồng\nTiến trình có không gian địa chỉ riêng. Các luồng cùng tiến trình chia sẻ bộ nhớ nhưng có ngăn xếp và trạng thái thực thi riêng. Khi cùng sửa dữ liệu, cần đồng bộ để tránh tranh chấp."],["tim kiem nhi phan|binary search","Tìm kiếm nhị phân\nTrên mảng đã sắp xếp, so sánh giá trị cần tìm với phần tử giữa rồi loại nửa không thể chứa nó. Lặp đến khi tìm thấy hoặc khoảng tìm rỗng. Thời gian O(log n)."],
+['chia het|bac cau','Quan hệ chia hết có tính bắc cầu.\n1. Nếu a | b (b chia hết cho a), ta có b = ak với k nguyên.\n2. Nếu b | c thì c = bm với m nguyên.\n3. Thay b vào, c = a(km). Vì km nguyên nên a | c.\nVí dụ 2 | 6 và 6 | 18 nên 2 | 18.'],
+['to hop|chinh hop|hoan vi','Hãy xét việc đổi thứ tự có tạo ra kết quả mới không. Với n phần tử phân biệt, chọn k phần tử không lặp.\n• Không xét thứ tự dùng C(n,k) = n! / (k!(n−k)!).\n• Có xét thứ tự dùng A(n,k) = n! / (n−k)!.\n• Xếp cả n phần tử có n! hoán vị.\nVí dụ chọn 2 trong 5 bạn có 10 cách, còn chọn lớp trưởng và lớp phó có 20 cách.'],
+['euler','Với đồ thị vô hướng, bỏ các đỉnh cô lập rồi kiểm tra liên thông. Nếu có cạnh và phần còn lại liên thông, hãy đếm số đỉnh bậc lẻ.\n• 0 đỉnh lẻ có chu trình Euler.\n• 2 đỉnh lẻ có đường đi Euler mở từ đỉnh lẻ này đến đỉnh lẻ kia.\n• Nhiều hơn 2 thì không có đường đi qua mỗi cạnh đúng một lần.'],
+['quy nap','Chứng minh 1 + … + n = n(n+1)/2 với n ≥ 1.\n1. Cơ sở n = 1 cho hai vế bằng 1.\n2. Giả sử công thức đúng với k ≥ 1.\n3. Thêm k+1 vào tổng, được k(k+1)/2 + (k+1) = (k+1)(k+2)/2. Đây là công thức tại k+1.'],
+['phan xa|doi xung|tuong duong|quan he','Một quan hệ tương đương cần ba tính chất.\n• Phản xạ, mọi a đều có aRa.\n• Đối xứng, nếu aRb thì bRa.\n• Bắc cầu, nếu aRb và bRc thì aRc.\nVí dụ cùng số dư khi chia cho 3 là quan hệ tương đương.'],
+['menh de|chan tri|keo theo|logic','Với n biến mệnh đề, bảng chân trị có 2ⁿ dòng. Liệt kê các tổ hợp đúng sai rồi tính từng biểu thức con. Mệnh đề P ⇒ Q tương đương ¬P ∨ Q, chỉ sai khi P đúng và Q sai.'],
+['tap hop|giao hop|bao ham','Với hai tập hữu hạn, |A ∪ B| = |A| + |B| − |A ∩ B|. Phải trừ phần giao vì đã đếm hai lần. Ví dụ 12 bạn học C, 8 bạn học Java, 5 bạn học cả hai thì có 15 bạn học ít nhất một môn.'],
+['do thi|bac dinh|cay khung','Trong đồ thị vô hướng, tổng bậc các đỉnh bằng hai lần số cạnh vì mỗi cạnh có hai đầu mút. Khuyên đóng góp 2 vào bậc. Ví dụ tam giác có tổng bậc 6 và 3 cạnh.'],
+['dirichlet|chuong bo cau','Nếu phân n vật vào k hộp với k > 0 thì có ít nhất một hộp chứa từ ⌈n/k⌉ vật trở lên. Ví dụ 13 người và 12 tháng sinh thì có ít nhất 2 người cùng tháng sinh.']];
+function lookup(s){const text=' '+s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]+/g,' ')+' ';const hit=notes.find(([keys])=>keys.split('|').some(k=>text.includes(' '+k+' ')));return 'Tra cứu cục bộ · Kiến thức liên quan\n\n'+(hit?hit[1]:'Chưa có bài khớp. Hãy thử một chủ đề phía trên hoặc nhập từ khóa như khóa chính, KNN, đệ quy, TCP, tiến trình, tập hợp hay logic.');}
+let model=null;btn.disabled=false;
+async function setup(){try{if(!window.LanguageModel||await LanguageModel.availability()!=='available')return;model=await LanguageModel.create({initialPrompts:[{role:'system',content:'Bạn là trợ lý học tập đa môn cho sinh viên. Tự nhận diện môn học từ câu hỏi, hỏi lại khi dữ kiện thiếu. Giải thích bằng tiếng Việt theo từng bước, kèm ví dụ và cách kiểm tra. Không bịa nguồn. Nêu rõ khi chưa chắc chắn.'}]});by('engine').textContent='AI trên thiết bị · Câu hỏi được xử lý ngay trong trình duyệt.';btn.textContent='Hỏi trợ lý AI';}catch{}}setup();
+form.onsubmit=async e=>{e.preventDefault();const s=q.value.trim();if(!s)return;out.hidden=false;btn.disabled=true;out.textContent='Đang tìm lời giải…';try{out.textContent=model?'AI trên thiết bị · Hãy kiểm tra lại kết quả.\n\n'+await model.prompt(s):lookup(s);}catch{out.textContent=lookup(s);}finally{btn.disabled=false;}};
+document.querySelectorAll('#troly .samples button').forEach(b=>b.onclick=()=>{if(btn.disabled)return;q.value=b.textContent;form.requestSubmit();});
+})();
+W03END
+sed -i 's|Trợ lý Toán rời rạc|Trợ lý học tập|g;s|trợ lý Toán rời rạc|trợ lý học tập|g' resources/views/study.blade.php
+sed -i "s@'instructions'=>'.*',@'instructions'=>'Bạn là trợ lý học tập đa môn cho sinh viên. Tự nhận diện môn học từ câu hỏi, hỏi lại khi dữ kiện thiếu. Giải thích bằng tiếng Việt theo từng bước, kèm ví dụ và cách kiểm tra. Không bịa nguồn. Nêu rõ khi chưa chắc chắn.',@" routes/study.php
+grep -q 'trợ lý học tập đa môn' routes/study.php
+php -l routes/study.php
+TUTOR10
