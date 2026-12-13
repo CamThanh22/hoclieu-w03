@@ -1042,3 +1042,157 @@ php -l routes/study.php
 MEET18
 
 RUN sed -i '/^@elseif(!$left)/i @elseif($start->isPast())<strong>Đang diễn ra · Đã đóng đăng ký</strong>' resources/views/classes17.blade.php
+
+RUN <<'CLASS19'
+set -e
+cat > database/migrations/2026_12_13_000007_classrooms.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration{
+public function up():void{
+Schema::create('class_lines',function($t){$t->id();$t->foreignId('lesson_id')->constrained('lessons')->cascadeOnDelete();$t->foreignId('sender')->constrained('accounts');$t->foreignId('recipient')->nullable()->constrained('accounts');$t->text('body');$t->timestamps();$t->index(['lesson_id','recipient','id']);});
+Schema::create('class_files',function($t){$t->id();$t->foreignId('lesson_id')->constrained('lessons')->cascadeOnDelete();$t->string('title');$t->mediumText('payload');$t->timestamps();});
+}
+public function down():void{Schema::dropIfExists('class_files');Schema::dropIfExists('class_lines');}
+};
+W03END
+cat > resources/notes19.php <<'W03END'
+<?php return [
+'demo:w03-0'=>['Quy nạp gồm bước cơ sở và bước chuyển từ k sang k + 1. Quan hệ tương đương phải phản xạ, đối xứng và bắc cầu.','Chứng minh 1 + … + n = n(n+1)/2. Khi n = 1 hai vế bằng 1. Giả sử đúng tại k, cộng k+1 vào hai vế được k(k+1)/2 + k+1 = (k+1)(k+2)/2.','Vì sao quan hệ cùng số dư khi chia cho 3 là quan hệ tương đương?','Hai số có cùng số dư khi hiệu của chúng chia hết cho 3. Xét lần lượt hiệu a − a, b − a và tổng (a − b) + (b − c).','Tự chứng minh tổng n số lẻ đầu tiên bằng n².'],
+'demo:w03-1'=>['INNER JOIN chỉ giữ dòng khớp. LEFT JOIN giữ mọi dòng bên trái. WHERE lọc trước khi gom nhóm, HAVING lọc các nhóm đã tính.','SELECT k.id, COUNT(d.id) AS so_don FROM Khach k LEFT JOIN Don d ON d.khach_id = k.id GROUP BY k.id;
+Nếu khách chưa đặt hàng thì d.id là NULL. COUNT(d.id) cho 0, còn COUNT(*) cho 1.','Làm sao đếm số đơn của từng khách, kể cả khách chưa có đơn?','Dùng LEFT JOIN từ khách hàng sang đơn hàng, nhóm theo mã khách rồi đếm COUNT(don.id).','Thêm điều kiện chỉ lấy khách có ít nhất 3 đơn.'],
+'demo:w03-2'=>['KNN chọn k điểm gần nhất rồi bỏ phiếu. Naive Bayes so sánh P(C) nhân với tích P(xᵢ | C), giả định độc lập có điều kiện. Chỉ dùng tập huấn luyện để tính các tham số chuẩn hóa.','Điểm cần xét x = 4. Ba mẫu là (1,A), (3,B), (6,B). Khoảng cách lần lượt là 3, 1, 2. Với k = 3, B thắng 2 phiếu. Nếu P(A)=0,4 và P(x|A)=0,5 thì điểm Bayes của A là 0,2.','Với k = 3, ba láng giềng gần nhất có nhãn A, B, A. KNN không trọng số dự đoán lớp nào?','Lớp A được 2 trong 3 phiếu. Thử thay k và quan sát dự đoán.','Tính lại với k = 1. So sánh khi x = 1,5.'],
+'demo:w03-3'=>['Mỗi lời gọi đệ quy cần giảm kích thước bài toán. Tìm kiếm nhị phân yêu cầu dãy đã sắp xếp và loại một nửa phạm vi sau mỗi bước.','Tìm 7 trong [1,3,5,7,9]. So sánh với 5 tại chỉ số 2, chuyển sang đoạn [3,4], gặp 7 tại chỉ số 3. Thời gian O(log n).','Viết hàm tính giai thừa của một số nguyên không âm.','Đặt điều kiện dừng 0! = 1, sau đó dùng n! = n × (n − 1)!.','Thử tìm 6 trong dãy trên và chỉ ra điểm dừng.'],
+'demo:w03-4'=>['Stack dùng LIFO, queue dùng FIFO. BFS đánh dấu đỉnh khi đưa vào hàng đợi để tránh thăm lặp. DFS dùng ngăn xếp hoặc đệ quy.','Cho các cạnh vô hướng A–B, A–C, B–D, C–E. Từ A, xét láng giềng theo thứ tự chữ cái. BFS đi A, B, C, D, E. DFS đi A, B, D, C, E.','Vì sao duyệt BFS dùng hàng đợi?','Phần tử vào trước được lấy ra trước, nên các đỉnh được mở rộng theo từng lớp khoảng cách.','Thêm cạnh B–E rồi lập lại bảng hàng đợi.'],
+'demo:w03-5'=>['Địa chỉ IPv4 dài 32 bit. Tiền tố /p để lại 32 − p bit host. Với mạng thông thường đến /30, số host dùng được là 2^(32−p) − 2.','192.168.1.75/26 có bước nhảy 64. Mạng chứa 75 bắt đầu ở 64 và kết thúc ở 127. Host hợp lệ từ 192.168.1.65 đến 192.168.1.126.','Một mạng IPv4 /26 thông thường có bao nhiêu địa chỉ host dùng được?','Có 6 bit host nên có 64 địa chỉ. Trừ địa chỉ mạng và quảng bá còn 62.','Tìm địa chỉ mạng và broadcast của 192.168.1.140/27.'],
+];
+W03END
+cat > resources/views/print19.blade.php <<'W03END'
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ $lesson->title }}</title><style>body{max-width:740px;margin:5% auto;padding:20px;font:17px/1.65 system-ui;color:#17314a}h1{line-height:1.25}h2,small{color:#076674}p{white-space:pre-line}section{break-inside:avoid}small{font-weight:bold}</style><small>HỌC LIỆU · W03 / PHIẾU TỰ HỌC</small><h1>{{ $lesson->title }}</h1>@foreach(['Kiến thức chính','Ví dụ có lời giải','Bài tập','Gợi ý','Tự kiểm tra'] as $i=>$title)<section><h2>{{ $i+1 }}. {{ $title }}</h2><p>{{ $note[$i] }}</p></section>@endforeach</html>
+W03END
+cat > resources/views/class19.blade.php <<'W03END'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ $lesson->title }} · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css?v=room19"></head><body>
+@include('hlnav')
+@include('rail9')
+<main class="wrap"><a href="/study#lop">← Lớp học của tôi</a><section class="panel"><h2>{{ $lesson->title }}</h2>
+@if($meet)<a href="{{ $meet }}" target="_blank" rel="noopener noreferrer">Vào lớp Google Meet ↗</a>@endif
+</section>
+@if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+<div class="group19"><div><section class="panel"><h3>Tài liệu học tập</h3>
+@if($note)<p>{{ $note[0] }}</p><a download href="/class/{{ $lesson->id }}/notes">↓ Tải phiếu học tập (.html)</a><p><small>Mở ngoại tuyến hoặc chọn In → Lưu dưới dạng PDF.</small></p>@endif
+@foreach($files as $file)<p><a download href="/class/{{ $lesson->id }}/file/{{ $file->id }}">↓ {{ $file->title }} (PDF)</a></p>@endforeach
+@if(!$note && $files->isEmpty())<p>Chưa có tài liệu.</p>@endif
+@if($teacher)<form class="add" method="post" enctype="multipart/form-data" action="/class/{{ $lesson->id }}/file">@csrf<label>Tên tài liệu<input name="title" maxlength="120" required></label><label>PDF tối đa 1,5 MB<input type="file" accept="application/pdf" name="pdf" required></label><button>Chia sẻ với lớp</button></form>@endif</section>
+<section class="panel people19"><h3>Thành viên ({{ $members->count() }})</h3>
+@if(!$assigned)<p class="muted">Chưa có giảng viên phụ trách. Quản trị viên cần phân công để bật nhắn riêng với giảng viên.</p>@endif
+<a href="/class/{{ $lesson->id }}">Nhóm lớp</a>
+@foreach($members as $member)
+@if($member==$account->id)<span>Bạn · #{{ $member }}</span>@else<a data-peer="{{ $member }}" href="/class/{{ $lesson->id }}?peer={{ $member }}">{{ $member==$lesson->account_id?'Giảng viên':'Học viên' }} #{{ $member }} · Nhắn riêng</a>@endif
+@endforeach</section></div>
+<section class="panel" id="talk19" data-me="{{ $account->id }}" data-teacher="{{ $lesson->account_id }}" data-url="/class/{{ $lesson->id }}/chat?peer={{ $peer }}"><h3>{{ $peer?('Nhắn riêng · '.($peer==$lesson->account_id?'Giảng viên':'Học viên').' #'.$peer):'Thảo luận nhóm lớp' }}</h3><small>{{ $peer?'Chỉ hai người trong cuộc trò chuyện xem được tin nhắn.':'Các thành viên trong lớp có thể đọc và trả lời.' }}</small><div id="lines19" role="log" aria-live="polite"></div><form class="write" id="form19" method="post">@csrf<textarea name="body" aria-label="Tin nhắn lớp" maxlength="1500" required rows="2" placeholder="Nhập tin nhắn…"></textarea><button>Gửi</button></form><small id="status19" role="status"></small></section></div></main></div>
+@include('hldock')
+<script src="/room19.js"></script></body></html>
+W03END
+cat > resources/views/classes17.blade.php <<'W03END'
+@php
+$tasks=['demo:w03-0'=>['Vì sao quan hệ cùng số dư khi chia cho 3 là quan hệ tương đương?','Hai số có cùng số dư khi hiệu của chúng chia hết cho 3. Xét lần lượt hiệu a − a, b − a và tổng (a − b) + (b − c).'],
+'demo:w03-1'=>['Làm sao đếm số đơn của từng khách, kể cả khách chưa có đơn?','Dùng LEFT JOIN từ khách hàng sang đơn hàng, nhóm theo mã khách rồi đếm COUNT(don.id).'],
+'demo:w03-2'=>['Với k = 3, ba láng giềng gần nhất có nhãn A, B, A. KNN không trọng số dự đoán lớp nào?','Lớp A được 2 trong 3 phiếu. Thử thay k và quan sát dự đoán.'],
+'demo:w03-3'=>['Viết hàm tính giai thừa của một số nguyên không âm.','Đặt điều kiện dừng 0! = 1, sau đó dùng n! = n × (n − 1)!.'],
+'demo:w03-4'=>['Vì sao duyệt BFS dùng hàng đợi?','Phần tử vào trước được lấy ra trước, nên các đỉnh được mở rộng theo từng lớp khoảng cách.'],
+'demo:w03-5'=>['Một mạng IPv4 /26 thông thường có bao nhiêu địa chỉ host dùng được?','Có 6 bit host nên có 64 địa chỉ. Trừ địa chỉ mạng và quảng bá còn 62.']];
+$counts=DB::table('lesson_bookings')->whereIn('lesson_id',$lessons->pluck('id'))->selectRaw('lesson_id,count(*) as booked')->groupBy('lesson_id')->pluck('booked','lesson_id');
+@endphp
+<p class="muted">Giờ Việt Nam · Đăng ký để vào Google Meet, tải tài liệu và nhắn tin trong lớp.</p>
+<div class="classes17">
+@forelse($lessons as $lesson)
+@php
+$start=\Carbon\CarbonImmutable::parse($lesson->starts_at,'UTC')->setTimezone('Asia/Ho_Chi_Minh');
+$left=max(0,$lesson->capacity-($counts[$lesson->id]??0));
+$task=$tasks[$lesson->meeting_url]??null;
+$code=explode(',',(string)config('study.rooms'))[(int)substr($lesson->meeting_url,9)]??'';
+$meet=$task?(preg_match('/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/D',$code)?'https://meet.google.com/'.$code:null):$lesson->meeting_url;
+$joined=in_array($lesson->id,$bookings);
+@endphp
+<article class="class17"><div class="when17"><b>{{ $start->format('d/m') }}</b><strong>{{ $start->format('H:i') }}</strong><small>{{ $meet?'Google Meet':'Tự luyện' }}</small></div>
+<h3>{{ $lesson->title }}</h3><p>Còn {{ $left }}/{{ $lesson->capacity }} chỗ</p>
+@if($joined || $account?->id===$lesson->account_id)
+<a class="room19" href="/class/{{ $lesson->id }}">Tài liệu & trao đổi trong lớp →</a>
+@if($meet)<a class="join18" href="{{ $meet }}" target="_blank" rel="noopener noreferrer">Vào lớp Google Meet ↗</a>@endif
+@if($task)<strong>✓ Đã đăng ký</strong><details><summary>Bài tập tự luyện</summary><p>{{ $task[0] }}</p><details><summary>Xem gợi ý</summary><p>{{ $task[1] }}</p></details></details>
+@endif
+@elseif($account?->role==='admin' && $task)
+<form class="add" method="post" action="/study/{{ $lesson->id }}/assign">@csrf<label>Phân công giảng viên<select name="teacher" required><option value="">Chọn giảng viên</option>@foreach(DB::table('accounts')->where('active',true)->where('role','teacher')->get(['id','email']) as $t)<option value="{{ $t->id }}" @selected($t->id==$lesson->account_id)>{{ $t->email }}</option>@endforeach</select></label><button>Phân công</button></form>
+@elseif($start->isPast())<strong>Đang diễn ra · Đã đóng đăng ký</strong>
+@elseif(!$left)<strong>Đã đủ chỗ</strong>
+@elseif($account?->role==='buyer')<form method="post" action="/study/lessons/{{ $lesson->id }}/book">@csrf<button>Đăng ký miễn phí</button></form>
+@elseif(!$account)<a href="/account">Đăng nhập để đăng ký →</a>
+@endif
+</article>
+@empty<p>Chưa có buổi học sắp tới.</p>@endforelse
+</div>
+W03END
+cat > public/room19.js <<'W03END'
+(()=>{const t=document.querySelector('#talk19'),f=document.querySelector('#form19'),log=document.querySelector('#lines19'),status=document.querySelector('#status19'),q=f.querySelector('textarea'),b=f.querySelector('button'),url=t.dataset.url;let latest=-1,seq=0;
+async function load(){const n=++seq;try{const r=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(n!==seq)return;data.contacts.forEach(i=>document.querySelector('[data-peer="'+i+'"]')?.classList.add('contact19'));const id=data.lines.at(-1)?.id||0;if(id===latest)return;const go=latest<0||log.scrollTop+log.clientHeight>=log.scrollHeight-60;latest=id;log.replaceChildren();if(!id)log.textContent='Chưa có tin nhắn. Hãy bắt đầu cuộc trò chuyện.';for(const m of data.lines){const div=document.createElement('div'),s=document.createElement('small');div.className=m.sender==t.dataset.me?'me13':'ai13';s.textContent=(m.sender==t.dataset.me?'Bạn':m.sender==t.dataset.teacher?'Giảng viên':'Học viên #'+m.sender)+' · '+new Date(m.created_at.replace(' ','T')+'Z').toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});div.append(s,document.createElement('br'),document.createTextNode(m.body));log.append(div)}if(go)log.scrollTop=log.scrollHeight;}catch{status.textContent='Chưa tải được tin nhắn. Kiểm tra kết nối hoặc đăng nhập lại.'}}
+f.onsubmit=async e=>{e.preventDefault();if(!q.value.trim()||b.disabled)return;b.disabled=true;const value=q.value;try{const r=await fetch(url,{method:'POST',body:new FormData(f),headers:{Accept:'application/json'}});if(!r.ok||!(await r.json()).ok)throw Error();if(value===q.value)q.value='';status.textContent='Đã gửi';await load();log.scrollTop=log.scrollHeight}catch{status.textContent='Không gửi được. Nội dung vẫn được giữ để thử lại.'}finally{b.disabled=false}};load();setInterval(()=>{if(!document.hidden)load()},5000)})();
+W03END
+cat > routes/rooms19.php <<'W03END'
+<?php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+function room19(Request $r,int $id){
+ $account=account($r);abort_unless($account,403);
+ $lesson=DB::table('lessons')->find($id);abort_unless($lesson,404);
+ $teacher=$lesson->account_id==$account->id&&$account->role==='teacher';
+ $members=DB::table('lesson_bookings')->where('lesson_id',$id)->pluck('account_id');
+ abort_unless($teacher||$members->contains($account->id),403);
+ $assigned=DB::table('accounts')->where('id',$lesson->account_id)->where('role','teacher')->where('active',true)->exists();
+ if($assigned)$members->prepend($lesson->account_id);
+ $peer=$r->integer('peer');abort_if($peer&&(!$members->contains($peer)||$peer==$account->id),403);
+ return compact('account','lesson','teacher','members','assigned','peer');
+}
+Route::post('/study/{id}/assign',function(Request $r,int $id){
+ requireRole($r,'admin');$t=DB::table('accounts')->where('active',true)->where('role','teacher')->find($r->integer('teacher'));abort_unless($t,422);
+ DB::table('lessons')->where('id',$id)->where('meeting_url','like','demo:w03-%')->update(['account_id'=>$t->id]);return redirect('/study#lop');
+});
+Route::get('/class/{id}',function(Request $r,int $id){
+ $data=room19($r,$id);$lesson=$data['lesson'];$key=$lesson->meeting_url;
+ $notes=require base_path('resources/notes19.php');$note=$notes[$key]??null;
+ $meet=$key;if(str_starts_with($key,'demo:')){$code=explode(',',(string)config('study.rooms'))[(int)substr($key,9)]??'';$meet=preg_match('/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/D',$code)?'https://meet.google.com/'.$code:null;}
+ $files=DB::table('class_files')->where('lesson_id',$id)->latest('id')->get(['id','title']);
+ return response()->view('class19',$data+compact('note','files','meet'))->header('Cache-Control','private, no-store');
+});
+Route::get('/class/{id}/notes',function(Request $r,int $id){
+ $lesson=room19($r,$id)['lesson'];$note=(require base_path('resources/notes19.php'))[$lesson->meeting_url]??null;abort_unless($note,404);
+ return response()->view('print19',compact('lesson','note'))->header('Content-Disposition','attachment; filename="HocLieu-'.$id.'.html"')->header('Cache-Control','private, no-store');
+});
+Route::post('/class/{id}/file',function(Request $r,int $id){
+ abort_unless(room19($r,$id)['teacher'],403);$d=$r->validate(['title'=>'required|string|max:120','pdf'=>'required|file|mimes:pdf|max:1536']);
+ DB::table('class_files')->insert(['lesson_id'=>$id,'title'=>$d['title'],'payload'=>base64_encode(file_get_contents($r->file('pdf')->getRealPath())),'created_at'=>now(),'updated_at'=>now()]);return back();
+})->middleware('throttle:5,1');
+Route::get('/class/{id}/file/{file}',function(Request $r,int $id,int $file){room19($r,$id);$f=DB::table('class_files')->where('lesson_id',$id)->find($file);abort_unless($f,404);return response(base64_decode($f->payload),200,['Content-Type'=>'application/pdf','X-Content-Type-Options'=>'nosniff','Cache-Control'=>'private, no-store','Content-Disposition'=>'attachment; filename="TaiLieu-'.$id.'-'.$file.'.pdf"']);});
+Route::get('/class/{id}/chat',function(Request $r,int $id){
+ $data=room19($r,$id);$me=$data['account']->id;$peer=$data['peer'];$q=DB::table('class_lines')->where('lesson_id',$id);
+ if(!$peer)$q->whereNull('recipient');else $q->where(fn($x)=>$x->where(fn($y)=>$y->where('sender',$me)->where('recipient',$peer))->orWhere(fn($y)=>$y->where('sender',$peer)->where('recipient',$me)));
+ $lines=$q->latest('id')->limit(100)->get(['id','body','sender','created_at'])->reverse()->values();
+ $contacts=DB::table('class_lines')->where('lesson_id',$id)->where('recipient',$me)->distinct()->pluck('sender');
+ return response()->json(compact('lines','contacts'))->header('Cache-Control','private, no-store');
+});
+Route::post('/class/{id}/chat',function(Request $r,int $id){$data=room19($r,$id);$d=$r->validate(['body'=>'required|string|max:1500']);DB::table('class_lines')->insert(['lesson_id'=>$id,'sender'=>$data['account']->id,'recipient'=>$data['peer']?:null,'body'=>$d['body'],'created_at'=>now(),'updated_at'=>now()]);return response()->json(['ok'=>true]);})->middleware('throttle:30,1');
+W03END
+cat >> public/style.css <<'W03END'
+
+.group19{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px;align-items:start}.group19 h3{margin-top:0}.group19 .panel{margin:0 0 16px}.people19{display:grid;gap:12px}.people19 .contact19:after{content:' · Đã nhắn';color:var(--accent)}#lines19{display:flex;flex-direction:column;gap:10px;overflow:auto;height:clamp(240px,46vh,510px);padding:15px 4px;border-block:1px solid var(--line);margin:14px 0;overflow-wrap:anywhere}#lines19>div{max-width:88%;white-space:pre-wrap;padding:10px 14px}#lines19 small{display:inline;color:inherit}#form19 textarea{min-width:0}.class17 .room19{padding:10px;text-align:center;border:1px solid var(--line);border-radius:12px}.class17 details{margin-top:6px}@media(max-width:800px){.group19{grid-template-columns:minmax(0,1fr)}}
+W03END
+printf '\n%s\n' "require __DIR__.'/rooms19.php';" >> routes/web.php
+sed -i 's/style.css?v=meet18/style.css?v=room19/g' resources/views/study.blade.php
+sed -i '/^    $bookings = /a\    if($account){$lessons=DB::table("lessons")->where("starts_at",">",now()->subHour())->orWhereIn("id",$bookings)->orWhere("account_id",$account->id)->orderBy("starts_at")->get();}' routes/study.php
+php -l routes/rooms19.php
+php -l routes/web.php
+php -l routes/study.php
+php -l resources/notes19.php
+php -l database/migrations/2026_12_13_000007_classrooms.php
+CLASS19
