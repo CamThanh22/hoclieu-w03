@@ -930,3 +930,67 @@ $f='resources/views/exchange.blade.php';$s=file_get_contents($f);file_put_conten
 W03END
 php /tmp/sort16.php && php -l routes/web.php && rm /tmp/sort16.php
 SORT16
+
+RUN <<'LESSONS17'
+set -e
+cat > database/migrations/2026_12_13_000006_sample_lessons.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+return new class extends Migration {
+ public function up():void{DB::transaction(function(){
+ $teacher=DB::table('accounts')->insertGetId(['email'=>'class-demo-'.bin2hex(random_bytes(6)).'@example.test','role'=>'teacher','password'=>password_hash(bin2hex(random_bytes(32)),PASSWORD_DEFAULT),'active'=>false]);
+ foreach([['Toán rời rạc · Quy nạp và quan hệ tương đương','2026-12-15 19:00',25,'demo:w03-0'],
+['Cơ sở dữ liệu · Viết truy vấn SQL với JOIN và GROUP BY','2026-12-17 19:30',20,'demo:w03-1'],
+['Khai phá dữ liệu · Phân lớp bằng KNN và Naive Bayes','2026-12-20 09:00',30,'demo:w03-2'],
+['Lập trình C++ · Hàm đệ quy và bài toán tìm kiếm','2026-12-23 19:00',24,'demo:w03-3'],
+['Cấu trúc dữ liệu · Ngăn xếp, hàng đợi và duyệt đồ thị','2026-12-26 19:30',20,'demo:w03-4'],
+['Mạng máy tính · Chia mạng con IPv4 và tính số host','2026-12-28 19:00',25,'demo:w03-5'] ] as [$title,$date,$capacity,$key]){
+ DB::table('lessons')->insert(['account_id'=>$teacher,'title'=>$title,'starts_at'=>\Carbon\CarbonImmutable::parse($date,'Asia/Ho_Chi_Minh')->utc()->format('Y-m-d H:i:s'),'capacity'=>$capacity,'meeting_url'=>$key]);
+ }
+ });}
+ public function down():void{DB::table('lessons')->where('meeting_url','like','demo:w03-%')->whereNotIn('id',DB::table('lesson_bookings')->select('lesson_id'))->delete();}
+};
+W03END
+cat > resources/views/classes17.blade.php <<'W03END'
+@php
+$tasks=['demo:w03-0'=>['Vì sao quan hệ cùng số dư khi chia cho 3 là quan hệ tương đương?','Hai số có cùng số dư khi hiệu của chúng chia hết cho 3. Xét lần lượt hiệu a − a, b − a và tổng (a − b) + (b − c).'],
+'demo:w03-1'=>['Làm sao đếm số đơn của từng khách, kể cả khách chưa có đơn?','Dùng LEFT JOIN từ khách hàng sang đơn hàng, nhóm theo mã khách rồi đếm COUNT(don.id).'],
+'demo:w03-2'=>['Với k = 3, ba láng giềng gần nhất có nhãn A, B, A. KNN không trọng số dự đoán lớp nào?','Lớp A được 2 trong 3 phiếu. Thử thay k và quan sát dự đoán.'],
+'demo:w03-3'=>['Viết hàm tính giai thừa của một số nguyên không âm.','Đặt điều kiện dừng 0! = 1, sau đó dùng n! = n × (n − 1)!.'],
+'demo:w03-4'=>['Vì sao duyệt BFS dùng hàng đợi?','Phần tử vào trước được lấy ra trước, nên các đỉnh được mở rộng theo từng lớp khoảng cách.'],
+'demo:w03-5'=>['Một mạng IPv4 /26 thông thường có bao nhiêu địa chỉ host dùng được?','Có 6 bit host nên có 64 địa chỉ. Trừ địa chỉ mạng và quảng bá còn 62.']];
+$counts=DB::table('lesson_bookings')->whereIn('lesson_id',$lessons->pluck('id'))->selectRaw('lesson_id,count(*) as booked')->groupBy('lesson_id')->pluck('booked','lesson_id');
+@endphp
+<p class="muted">Giờ Việt Nam · Lớp mẫu có bài tập tự luyện sau khi đăng ký, không có phòng họp trực tuyến.</p>
+<div class="classes17">
+@forelse($lessons as $lesson)
+@php
+$start=\Carbon\CarbonImmutable::parse($lesson->starts_at,'UTC')->setTimezone('Asia/Ho_Chi_Minh');
+$left=max(0,$lesson->capacity-($counts[$lesson->id]??0));
+$task=$tasks[$lesson->meeting_url]??null;
+$joined=in_array($lesson->id,$bookings);
+@endphp
+<article class="class17"><div class="when17"><b>{{ $start->format('d/m') }}</b><strong>{{ $start->format('H:i') }}</strong><small>{{ $task?'Lớp mẫu':'Google Meet' }}</small></div>
+<h3>{{ $lesson->title }}</h3><p>Còn {{ $left }}/{{ $lesson->capacity }} chỗ</p>
+@if($joined || $account?->id===$lesson->account_id)
+@if($task)<strong>✓ Đã đăng ký</strong><details><summary>Bài tập tự luyện</summary><p>{{ $task[0] }}</p><details><summary>Xem gợi ý</summary><p>{{ $task[1] }}</p></details></details>
+@else<a href="{{ $lesson->meeting_url }}" rel="noopener" target="_blank">Mở Google Meet</a>@endif
+@elseif(!$left)<strong>Đã đủ chỗ</strong>
+@elseif($account?->role==='buyer')<form method="post" action="/study/lessons/{{ $lesson->id }}/book">@csrf<button>Đăng ký miễn phí</button></form>
+@elseif(!$account)<a href="/account">Đăng nhập để đăng ký →</a>
+@endif
+</article>
+@empty<p>Chưa có buổi học sắp tới.</p>@endforelse
+</div>
+W03END
+cat >> public/style.css <<'W03END'
+
+.classes17{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;margin-top:18px}.class17{display:flex;flex-direction:column;gap:13px;padding:18px;border:1px solid var(--line);border-radius:17px;background:color-mix(in srgb,var(--accent) 5%,var(--surface));overflow-wrap:anywhere;min-width:0}.class17 h3,.class17 p{margin:0}.class17>p{margin-bottom:auto;color:var(--muted)}.class17 button{width:100%}.class17 summary,.class17>a,.class17>strong{color:var(--accent);font-weight:650;cursor:pointer}.class17 details p{margin:9px 0}.when17{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.when17 b{padding:8px 11px;background:#d6f7f1;color:#07564c;border-radius:12px}.class17:nth-child(3n+2) b{background:#ede4ff;color:#553a91}.class17:nth-child(3n) b{background:#ffe4ca;color:#863c11}.when17 small{margin-left:auto}
+
+W03END
+sed -i "s/TOÁN RỜI RẠC/HỌC LIỆU · LỊCH HỌC/;s/style.css?v=chat13/style.css?v=lessons17/" resources/views/study.blade.php
+sed -i "/^@forelse .*lessons as /,/^@empty .*@endforelse/c@include('classes17')" resources/views/study.blade.php
+grep -q "@include('classes17')" resources/views/study.blade.php
+php -l database/migrations/2026_12_13_000006_sample_lessons.php
+LESSONS17
