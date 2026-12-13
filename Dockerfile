@@ -282,3 +282,73 @@ php -l routes/web.php
 php -l routes/study.php
 rm /tmp/split.php
 W03DOCK
+
+RUN <<'SHOP6'
+set -e
+cat >> public/style.css <<'W03END'
+
+.mall{background:linear-gradient(112deg,#062739,#075467 70%,#08616d);color:#f4fdff;border-bottom:0;position:relative;box-shadow:0 4px 20px #03152414}.mall .wrap{padding:0 28px 17px}.mall a,.mall .brand,.mall label{color:#f3fcff}.mall svg{flex-shrink:0}.mall a{display:inline-flex;align-items:center;gap:6px;text-decoration:none}.mall a:hover{color:#affaff}.utility,.mallRow,.mallSearch,.mallFilter,.info6{display:flex;align-items:center}.utility{gap:20px;font-size:14px;min-height:46px;flex-wrap:wrap}.utility a:nth-child(3){margin-left:auto}.utility .theme-picker{display:flex;align-items:center;gap:7px}.utility select{padding:4px 7px;font-size:13px;border-radius:8px;min-height:0;height:30px}.mallRow{gap:32px;margin-top:6px}.mall .brand{font-size:27px;white-space:nowrap;letter-spacing:-1px}.mall .brand span{color:#7ffff4;margin-left:-5px}.mall .brand svg{color:#8af6ee;margin-right:5px}.mallSearch{flex:1;min-width:0;border-radius:13px;background:white;padding:4px;box-shadow:0 3px 14px #00182520}.mallSearch:focus-within{outline:3px solid #6ee8eb}.mall .mallSearch input[type=search]{flex:1;background:white!important;border:0;color:#112b38!important;outline:0;min-width:0;width:100%;padding:9px 14px;box-shadow:none;font-size:16px}.mallSearch input::placeholder{color:#607785}.mallSearch button{border-radius:10px;background:#007789;color:white;width:64px;height:40px;display:grid;place-content:center}.basket{font-weight:650}.basket b{background:#ffcf97;color:#492809;border-radius:30px;font-size:13px;min-width:22px;padding:2px 6px;text-align:center}
+.wrap .shortcuts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;background:var(--surface);border-radius:20px;border:1px solid var(--line);padding:16px 8px;margin:18px 0 28px}.shortcuts a{display:grid;justify-items:center;gap:8px;color:var(--ink);font-size:15px;font-weight:650;text-decoration:none;text-align:center}.shortcuts span{width:50px;height:50px;border-radius:17px;display:grid;place-items:center;transition:transform .2s ease}.shortcuts a:hover span{transform:translateY(-4px) rotate(-5deg)}.course-links a{border-radius:30px;padding:8px 18px}.course-links a[aria-current=true]{background:var(--accent);color:var(--button-ink)}.section-head h2,#hlRec h2{padding-left:13px;border-left:5px solid var(--accent);line-height:1.15;margin:8px 0}.section-head>span{color:var(--muted);font-size:14px}.mallFilter{background:var(--surface);border:1px solid var(--line);padding:12px;gap:10px;flex-wrap:wrap;border-radius:16px;margin:14px 0 20px}.mallFilter select,.mallFilter button{padding:9px 14px}.mallFilter a{font-size:14px;text-decoration:underline;text-underline-offset:4px;margin:0 6px}.mallFilter strong{margin-right:auto;overflow-wrap:anywhere}.visual6{display:block;position:relative}.visual6 .cover{overflow:hidden;border-radius:0}.kind6{position:absolute;top:12px;left:0;color:white;background:#075c6fef;padding:5px 11px;border-radius:0 9px 9px 0;font-size:12px;font-weight:700;box-shadow:0 2px 8px #001a301c}.grid .card{border-radius:19px;overflow:hidden;transition:transform .2s,box-shadow .2s;box-shadow:0 5px 18px #02162709}.grid .card:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 10px 26px #031d311c}.grid .cover .textbook{transition:transform .25s}.grid .visual6:hover .textbook{transform:scale(1.045)}.grid .body .muted{font-size:13px;display:inline-flex;align-items:center;gap:6px;text-decoration:none}.grid .body h3{font-size:18px;line-height:1.32;margin:9px 0 4px}.grid .body .price{color:var(--accent);font-size:21px;font-weight:800;margin:8px 0}.grid .body>a:not(.muted){font-size:14px;text-decoration:none;color:var(--accent)}.info6{justify-content:space-between;color:var(--muted);font-size:13px;margin:4px 0 13px}.info6 span:last-child{border:1px solid var(--line);border-radius:12px;padding:2px 8px}.grid .body .add button{display:flex;align-items:center;justify-content:center;gap:8px}.hlUpdate{border-left:4px solid var(--accent);text-decoration:none}.hlUpdate strong{background:color-mix(in srgb,var(--accent) 10%,transparent);padding:6px 12px;border-radius:18px}#gio>p:has(strong){background:color-mix(in srgb,var(--accent) 9%,transparent);padding:15px 18px;border-radius:13px;text-align:right;color:var(--accent)}#gio .shop h3{display:flex;align-items:center;gap:8px}#gio .shop h3 svg{color:var(--accent)}.mini footer{display:none}
+@media(max-width:880px){.mallRow{flex-wrap:wrap;gap:12px;justify-content:space-between}.mallSearch{order:3;flex:1 0 100%}.utility{gap:10px 16px;padding:8px 0}.utility a:nth-child(3){margin-left:0}.mall .wrap{padding:0 16px 14px}.utility .theme-picker{margin-left:auto}.mall .brand{font-size:23px}.mall .basket{font-size:14px}.wrap .shortcuts{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:17px}.shortcuts a{font-size:14px}.mallSearch button{width:46px}.mall .mallSearch input[type=search]{font-size:14px;padding:9px}.mallFilter select{flex:1 1 145px}.mallFilter strong{flex-basis:100%}}
+@media(max-width:520px){.utility{font-size:13px;gap:10px;justify-content:space-between}.utility .theme-picker{margin-left:0}.mall .brand svg{width:25px}.mall .basket{gap:4px}.shortcuts a{font-size:13px}.mallFilter select{flex-basis:100%}.mallFilter button{flex:1}.mall .wrap{padding-inline:12px}.mallRow{gap:8px}.mall .brand{font-size:21px}.wrap .shortcuts{padding-inline:4px;gap:13px 2px}}
+@media(prefers-reduced-motion:reduce){.grid .card:hover,.shortcuts a:hover span,.grid .visual6:hover .textbook{transform:none}}
+
+W03END
+cat > resources/views/hlnav.blade.php <<'W03END'
+<header class="mall"><div class="wrap">
+<div class="utility"><a href="/#hoclieu">Cửa hàng</a><a href="/study">Góc học tập</a><a href="/notifications"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 3 4 0"/></svg>Thông báo</a><a href="/account"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/></svg>{{ $account ? 'Tài khoản' : 'Đăng nhập' }}</a>@include('partials.theme')</div>
+<div class="mallRow"><a class="brand" href="/"><svg aria-hidden="true" width="33" height="33" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg>Học Liệu<span>.</span></a>
+<form class="mallSearch" action="/#hoclieu" method="get" role="search"><input type="search" name="q" value="{{ request('q') }}" maxlength="80" aria-label="Tìm học liệu" placeholder="Tìm giáo trình, sách tham khảo, học cụ…"><button aria-label="Tìm kiếm"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg></button></form>
+<a class="basket" href="/cart"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 3h3l3 13h11l3-10H6M10 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0M20 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>Giỏ hàng <b>{{ array_sum(session('cart',[])) }}</b></a></div></div></header>
+W03END
+cat > resources/views/quick6.blade.php <<'W03END'
+<nav class="shortcuts" aria-label="Khám phá nhanh"><a href="/?kind=Giáo%20trình#hoclieu"><span style="color:#007e95;background:#dbf6fa"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14"/></svg></span>Giáo trình</a><a href="/?kind=Tham%20khảo#hoclieu"><span style="color:#7751c3;background:#eee7ff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>Tham khảo</a><a href="/?kind=Học%20cụ#hoclieu"><span style="color:#bc5123;background:#ffebdb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 16L16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M5 15l4 4"/></svg></span>Học cụ</a><a href="/study#lop"><span style="color:#127c59;background:#dff8eb"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8l10-5 10 5-10 5zM6 10v6q6 6 12 0v-6M22 8v9"/></svg></span>Lớp online</a><a href="/discussion"><span style="color:#355fc1;background:#e3edff"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.5-5A9 9 0 1 1 21 11ZM7 10h10M7 14h6"/></svg></span>Thảo luận</a><a href="/notifications?saved=1"><span style="color:#c73c6d;background:#ffe4ef"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21L3 12C-2 4 7 0 12 6c5-6 14-2 9 6z"/></svg></span>Yêu thích</a></nav>
+W03END
+cat > /tmp/visual6 <<'W03END'
+<a class="visual6" href="/?product_id={{ $product->product_id }}#hoclieu" aria-label="Xem {{ $product->name }}">
+@include('partials.cover')
+<span class="kind6">{{ $product->kind }}</span></a>
+W03END
+cat > /tmp/rating6 <<'W03END'
+<div class="info6"><span>{{ $variants->count() }} phiên bản</span><span>{{ $variants->sum('stock')?'Còn hàng':'Hết hàng' }}</span></div>
+W03END
+cat > /tmp/filter6 <<'W03END'
+<form class="mallFilter" method="get" action="/#hoclieu">
+@foreach(['course','shop_id','q'] as $field)
+@if(request()->filled($field))<input type="hidden" name="{{ $field }}" value="{{ request($field) }}">@endif
+@endforeach
+@if(request()->filled('q'))<strong>Kết quả cho “{{ request('q') }}”</strong>@endif
+<select name="kind" aria-label="Loại học liệu"><option value="">Tất cả loại</option>
+@foreach (['Giáo trình','Tham khảo','Học cụ'] as $kind)
+<option @selected(request('kind') === $kind)>{{ $kind }}</option>
+@endforeach
+</select><select aria-label="Sắp xếp" name="sort"><option value="">Gợi ý</option><option value="low" @selected(request('sort')==='low')>Giá thấp đến cao</option><option value="high" @selected(request('sort')==='high')>Giá cao đến thấp</option><option value="new" @selected(request('sort')==='new')>Mới nhất</option></select><button>Lọc</button><a href="/#hoclieu">Xóa lọc</a></form>
+@php
+$products=match(request('sort')){'low'=>$products->sortBy(fn($v)=>$v->min('price')),'high'=>$products->sortByDesc(fn($v)=>$v->min('price')),'new'=>$products->sortKeysDesc(),default=>$products};
+@endphp
+
+W03END
+cat > /tmp/shop6.php <<'W03END'
+<?php
+$d='resources/views/';
+foreach(['market','hlcards'] as $name){
+$f=$d.$name.'.blade.php';$s=file_get_contents($f);
+if($name==='market'){
+$a=strpos($s,'<form class="filters" method="get"');$b=strpos($s,'</form>',$a);if($a===false||$b===false)throw new Exception('filters');
+$s=substr($s,0,$a).file_get_contents('/tmp/filter6').substr($s,$b+7);
+$s=str_replace('<div class="course-links">',"\n@include('quick6')\n<div class=\"course-links\">",$s);
+$s=str_replace('<div class="shop"><h3>','<div class="shop"><h3><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11v10h16V11M5 3h14l3 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1zM10 21v-6h4v6"/></svg>',$s);
+$s=str_replace('<a href="/#hoclieu">Tất cả</a>','<a aria-current="{{ !request()->filled(\'course\')?\'true\':\'false\' }}" href="/#hoclieu">Tất cả</a>',$s);
+$s=str_replace('<a href="/?course=', '<a aria-current="{{ request(\'course\')===$course?\'true\':\'false\' }}" href="/?course=', $s);
+}
+$s=str_replace("@include('partials.cover')",file_get_contents('/tmp/visual6'),$s);
+$s=str_replace('<form method="post" action="/cart" class="add">',file_get_contents('/tmp/rating6').'<form method="post" action="/cart" class="add">',$s);
+$s=str_replace('>Thêm vào giỏ</button>','><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 3h3l3 13h11l3-10H6M10 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0M20 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>Thêm vào giỏ</button>',$s);
+$s=str_replace('>{{ $product->shop }}</a>','><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11v10h16V11M5 3h14l3 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1zM10 21v-6h4v6"/></svg>{{ $product->shop }}</a>',$s);
+file_put_contents($f,$s);
+}
+W03END
+php /tmp/shop6.php
+sed -i 's/style.css?v=dock5/style.css?v=shop6/g' resources/views/*.blade.php
+rm /tmp/shop6.php /tmp/visual6 /tmp/rating6 /tmp/filter6
+SHOP6
