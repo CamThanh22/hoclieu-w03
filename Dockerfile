@@ -352,3 +352,5 @@ php /tmp/shop6.php
 sed -i 's/style.css?v=dock5/style.css?v=shop6/g' resources/views/*.blade.php
 rm /tmp/shop6.php /tmp/visual6 /tmp/rating6 /tmp/filter6
 SHOP6
+
+RUN echo 'html:root[data-phase] body header.mall{background:linear-gradient(112deg,#062739,#075467 70%,#08616d)!important;color:#f3fcff}html:root[data-phase]:not([data-phase=night]) body header.mall{background:linear-gradient(115deg,#064959,#006477 70%,#006070)!important}.mall .brand span{color:#98fff7!important}.mall .utility select{background:#fff!important;color:#123344!important}.wrap #hoclieu .grid,.wrap #hlRec .grid,.wrap:has(.hlTabs) .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))}' >> public/style.css && sed -i 's/style.css?v=shop6/style.css?v=shop7/g' resources/views/*.blade.php
