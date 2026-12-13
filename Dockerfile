@@ -94,3 +94,59 @@ Route::post('/discussions/{id}/like',function(Request $request,int $id){
 W03END
 sed -i '/^<section id="thaoluan"/,/^<\/section>/c@include('"'"'feed'"'"')' resources/views/market.blade.php && sed -i 's|href="/style.css[^"]*"|href="/style.css?v=feed3"|g' resources/views/*.blade.php && sed -i '/DB::table('"'"'discussions'"'"')->insert/s/insert(\[/insert(['"'"'account_id'"'"'=>account($request)?->id,/' routes/web.php && sed -i 's|redirect('"'"'/#thaoluan'"'"')|redirect('"'"'/#post-'"'"'.$id)|' routes/study.php && php -l routes/web.php && php -l routes/study.php && php -l database/migrations/2026_12_13_000001_discussion_feed.php
 W03BUILD
+
+RUN <<'W03LAYOUT'
+set -e
+cat >> public/style.css <<'W03END'
+
+main.wrap>small{display:block;line-height:1.6;margin:4px 4px 16px;overflow-wrap:anywhere}
+main.wrap .hero:has(.intro){border:1px solid var(--line);border-radius:24px;overflow:hidden;isolation:isolate}
+main.wrap .hero .intro{box-sizing:border-box;min-width:0}
+#gio .shop{padding:clamp(12px,1.65vw,22px);border:1px solid var(--line);border-radius:20px;background:color-mix(in srgb,var(--accent) 4%,var(--surface));margin:18px 0}
+#gio .shop h3{margin:0 0 14px;line-height:1.45}#gio .shop .line{margin:10px 0;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);gap:12px}
+#gio .shop .line label{line-height:1.55;padding:3px 0}#gio .shop p{margin:14px 3px 0;line-height:1.6}#gio .shop .line button[formnovalidate]{background:transparent;color:var(--ink);border:1px solid var(--line)}#gio .shop .line button[formnovalidate]:hover{background:color-mix(in srgb,#ed5570 16%,transparent)}
+#gio .shop+.shop{margin-top:20px}#gio>p strong{font-size:1.12em}#gio form[action='/checkout'] label{gap:9px}#gio .filters label{padding-block:5px}.wrap .notice{border-radius:12px;line-height:1.6}.wrap .panel h2{line-height:1.32;margin:3px 0 16px}.wrap .panel{padding:clamp(16px,2vw,26px)}
+#troly .reply{margin:18px 0 0;padding:16px;white-space:pre-line;border:1px solid var(--line);border-radius:15px;line-height:1.7;background:color-mix(in srgb,var(--accent) 5%,var(--surface))}#troly .samples{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 18px}#troly .samples button{color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:20px;padding:7px 13px;font-size:14px}#troly .samples button:hover{border-color:var(--accent)}
+@media(max-width:600px){main.wrap .hero:has(.intro){border-radius:18px}#gio.panel{padding:12px}#gio .shop{padding:10px}#gio .shop .line{padding:10px;gap:8px;grid-template-columns:minmax(0,1fr) auto auto}#gio .shop .line input[type=number]{width:100%;max-width:88px;padding:8px 4px}#gio .shop .line button{font-size:14px;padding:10px 8px}#gio .shop .line label{grid-column:1/-1}#gio .shop h3{margin:4px 3px 12px}}
+@media(max-width:360px){#gio .shop .line{grid-template-columns:1fr 1fr}#gio .shop .line input[type=number]{grid-column:1/-1;max-width:100%}}
+W03END
+cat > resources/views/tutor.blade.php <<'W03END'
+<section class="panel" id="troly"><h2>Trợ lý Toán rời rạc</h2>
+@if ($account?->role === 'buyer' && config('study.key'))
+<p class="muted">AI OpenAI · Câu hỏi sẽ được gửi đến OpenAI.</p>
+<form class="add" action="/study/ask" method="post">@csrf
+<label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" name="question" maxlength="800" rows="3" required></textarea><button>Hỏi trợ lý AI</button></form>
+@if (session('study_answer'))<p class="reply" role="status">{{ session('study_answer') }}</p>@endif
+@else
+<p class="muted" id="engine">Tra cứu trên thiết bị · Chọn chủ đề hoặc nhập câu hỏi. Không dùng AI tạo sinh trong chế độ tra cứu.</p>
+<div class="samples"><button type="button">Chia hết và bắc cầu</button><button type="button">Chỉnh hợp và tổ hợp</button><button type="button">Đường đi Euler</button><button type="button">Quy nạp</button></div>
+<form class="add" id="localTutor"><label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" maxlength="800" rows="3" required placeholder="Vì sao quan hệ chia hết có tính bắc cầu?"></textarea><button id="askLocal" disabled>Tra cứu lời giải</button></form>
+<div class="reply" role="status" id="answer" hidden></div>
+<script src="/tutor-w03.js" defer></script>
+@endif
+</section>
+W03END
+cat > public/tutor-w03.js <<'W03END'
+(()=>{
+const by=id=>document.getElementById(id),q=by('question'),out=by('answer'),btn=by('askLocal'),form=by('localTutor');
+const notes=[
+['chia het|bac cau','Quan hệ chia hết có tính bắc cầu.\n1. Nếu a | b (b chia hết cho a), ta có b = ak với k nguyên.\n2. Nếu b | c thì c = bm với m nguyên.\n3. Thay b vào, c = a(km). Vì km nguyên nên a | c.\nVí dụ 2 | 6 và 6 | 18 nên 2 | 18.'],
+['to hop|chinh hop|hoan vi','Hãy xét việc đổi thứ tự có tạo ra kết quả mới không. Với n phần tử phân biệt, chọn k phần tử không lặp.\n• Không xét thứ tự dùng C(n,k) = n! / (k!(n−k)!).\n• Có xét thứ tự dùng A(n,k) = n! / (n−k)!.\n• Xếp cả n phần tử có n! hoán vị.\nVí dụ chọn 2 trong 5 bạn có 10 cách, còn chọn lớp trưởng và lớp phó có 20 cách.'],
+['euler','Với đồ thị vô hướng, bỏ các đỉnh cô lập rồi kiểm tra liên thông. Nếu có cạnh và phần còn lại liên thông, hãy đếm số đỉnh bậc lẻ.\n• 0 đỉnh lẻ có chu trình Euler.\n• 2 đỉnh lẻ có đường đi Euler mở từ đỉnh lẻ này đến đỉnh lẻ kia.\n• Nhiều hơn 2 thì không có đường đi qua mỗi cạnh đúng một lần.'],
+['quy nap','Chứng minh 1 + … + n = n(n+1)/2 với n ≥ 1.\n1. Cơ sở n = 1 cho hai vế bằng 1.\n2. Giả sử công thức đúng với k ≥ 1.\n3. Thêm k+1 vào tổng, được k(k+1)/2 + (k+1) = (k+1)(k+2)/2. Đây là công thức tại k+1.'],
+['phan xa|doi xung|tuong duong|quan he','Một quan hệ tương đương cần ba tính chất.\n• Phản xạ, mọi a đều có aRa.\n• Đối xứng, nếu aRb thì bRa.\n• Bắc cầu, nếu aRb và bRc thì aRc.\nVí dụ cùng số dư khi chia cho 3 là quan hệ tương đương.'],
+['menh de|chan tri|keo theo|logic','Với n biến mệnh đề, bảng chân trị có 2ⁿ dòng. Liệt kê các tổ hợp đúng sai rồi tính từng biểu thức con. Mệnh đề P ⇒ Q tương đương ¬P ∨ Q, chỉ sai khi P đúng và Q sai.'],
+['tap hop|giao hop|bao ham','Với hai tập hữu hạn, |A ∪ B| = |A| + |B| − |A ∩ B|. Phải trừ phần giao vì đã đếm hai lần. Ví dụ 12 bạn học C, 8 bạn học Java, 5 bạn học cả hai thì có 15 bạn học ít nhất một môn.'],
+['do thi|bac dinh|cay khung','Trong đồ thị vô hướng, tổng bậc các đỉnh bằng hai lần số cạnh vì mỗi cạnh có hai đầu mút. Khuyên đóng góp 2 vào bậc. Ví dụ tam giác có tổng bậc 6 và 3 cạnh.'],
+['dirichlet|chuong bo cau','Nếu phân n vật vào k hộp với k > 0 thì có ít nhất một hộp chứa từ ⌈n/k⌉ vật trở lên. Ví dụ 13 người và 12 tháng sinh thì có ít nhất 2 người cùng tháng sinh.']];
+function lookup(s){const text=' '+s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]+/g,' ')+' ';const hit=notes.find(([keys])=>keys.split('|').some(k=>text.includes(' '+k+' ')));return 'Tra cứu cục bộ · Kiến thức liên quan\n\n'+(hit?hit[1]:'Chưa có bài khớp. Hãy thử một chủ đề phía trên hoặc nhập từ khóa như tập hợp, logic, đồ thị, quan hệ hay Dirichlet.');}
+let model=null;btn.disabled=false;
+async function setup(){try{if(!window.LanguageModel||await LanguageModel.availability()!=='available')return;model=await LanguageModel.create({initialPrompts:[{role:'system',content:'Bạn là trợ giảng Toán rời rạc. Chỉ trả lời câu hỏi môn này bằng tiếng Việt, từng bước và ví dụ ngắn. Nếu không biết hãy nói rõ.'}]});by('engine').textContent='AI trên thiết bị · Câu hỏi được xử lý ngay trong trình duyệt.';btn.textContent='Hỏi trợ lý AI';}catch{}}setup();
+form.onsubmit=async e=>{e.preventDefault();const s=q.value.trim();if(!s)return;out.hidden=false;btn.disabled=true;out.textContent='Đang tìm lời giải…';try{out.textContent=model?'AI trên thiết bị · Hãy kiểm tra lại kết quả.\n\n'+await model.prompt(s):lookup(s);}catch{out.textContent=lookup(s);}finally{btn.disabled=false;}};
+document.querySelectorAll('#troly .samples button').forEach(b=>b.onclick=()=>{if(btn.disabled)return;q.value=b.textContent;form.requestSubmit();});
+})();
+W03END
+sed -i '/^<section class="panel" id="troly"/,/^<\/section>/c@include('"'"'tutor'"'"')' resources/views/study.blade.php
+sed -i 's|style.css?v=feed3|style.css?v=frame4|g' resources/views/*.blade.php
+grep -q "@include('tutor')" resources/views/study.blade.php
+W03LAYOUT
