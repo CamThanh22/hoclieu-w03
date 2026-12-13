@@ -563,3 +563,113 @@ php /tmp/diag12.php
 php -l routes/study.php
 rm /tmp/diag12.php
 DIAG12
+
+RUN <<'TURNS13'
+set -e
+cat > database/migrations/2026_12_13_000003_tutor_turns.php <<'W03END'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up(): void {Schema::create('tutor_turns',function($t){$t->id();$t->foreignId('account_id')->constrained('accounts')->cascadeOnDelete();$t->uuid('thread');$t->text('question');$t->longText('answer')->nullable();$t->string('provider',20);$t->string('state',32);$t->timestamps();$t->index(['account_id','thread','id']);});}
+ public function down(): void {Schema::dropIfExists('tutor_turns');}
+};
+W03END
+cat > resources/views/tutor.blade.php <<'W03END'
+<section class="panel" id="troly"><h2>Trợ lý học tập</h2>
+@if ($account?->role === 'buyer' && tutorProvider13())
+@php
+$provider=tutorProvider13();
+$own=DB::table('tutor_turns')->where('account_id',$account->id);
+$ids=(clone $own)->selectRaw('thread, MIN(id) as first_id, MAX(id) as last_id')->groupBy('thread')->orderByDesc('last_id')->get();
+$titles=(clone $own)->whereIn('id',$ids->pluck('first_id'))->pluck('question','thread');
+$active=request('chat');
+if(!is_string($active)||!$titles->has($active)) $active=request()->boolean('new')?null:$ids->first()?->thread;
+$turns=$active?(clone $own)->where('thread',$active)->orderBy('id')->get():collect();
+@endphp
+<div class="chatTools13"><select aria-label="Lịch sử trò chuyện" onchange="if(this.value)location.href='/assistant?chat='+this.value">
+@if(!$active)<option value="">Cuộc trò chuyện mới</option>@endif
+@foreach($ids as $item)<option value="{{ $item->thread }}" @selected($item->thread===$active)>{{ \Illuminate\Support\Str::limit($titles[$item->thread],45) }}</option>@endforeach
+</select><a href="/assistant?new=1">＋ Chat mới</a></div>
+<small class="privacy13">{{ $provider }} · Lưu theo tài khoản. Khi gửi, {{ $provider }} nhận câu hỏi và tối đa 10 lượt hỏi đáp gần nhất trong cuộc trò chuyện này. @if($provider==='Gemini')Google có thể dùng nội dung gói miễn phí để cải thiện sản phẩm.@endif Tránh gửi thông tin riêng tư.</small>
+<div id="history13" role="log" aria-label="Nội dung hội thoại" tabindex="0">
+@forelse($turns as $turn)
+<div class="me13">{{ $turn->question }}</div>
+<div class="ai13"><small>{{ $turn->provider }} · {{ \Carbon\Carbon::parse($turn->created_at,'UTC')->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m') }}</small>
+@if($turn->state==='ok')<div>{{ $turn->answer }}</div>
+@else
+<div>{{ ['quota'=>'Đã chạm giới hạn hoặc hết hạn mức API (429).','auth'=>'Dịch vụ chưa cấp quyền truy cập.','timeout'=>'Kết nối quá thời gian.','pending'=>'Chưa có phản hồi. Tải lại để cập nhật.'][$turn->state]??'Chưa nhận được phản hồi.' }} Câu hỏi đã được lưu.</div>
+<button type="button" class="light reuse13">Dùng lại câu hỏi</button>
+@endif</div>
+@empty<div class="ai13">Bạn muốn học gì hôm nay? Có thể hỏi tiếp ngay trong cuộc trò chuyện này.</div>@endforelse
+</div>
+<form id="send13" class="write" method="post" action="/study/ask">@csrf
+<input type="hidden" name="thread" value="{{ $active }}"><input type="hidden" name="provider" value="{{ $provider }}"><textarea id="question" aria-label="Tin nhắn" name="question" rows="2" maxlength="2000" required placeholder="Nhắn cho trợ lý…">{{ old('question') }}</textarea><button>Gửi</button></form>
+<script>(()=>{const historyBox=document.getElementById('history13'),form=document.getElementById('send13'),q=document.getElementById('question');historyBox.scrollTop=historyBox.scrollHeight;document.querySelectorAll('.reuse13').forEach(b=>b.onclick=()=>{q.value=b.parentElement.previousElementSibling.textContent;q.focus()});q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target.matches(':focus')&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit()}};form.onsubmit=()=>{if(!q.value.trim()||form.dataset.busy)return false;form.dataset.busy=1;const b=form.querySelector('button');b.disabled=true;b.textContent='Đang gửi…'};window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})})()</script>
+@else
+<a target="_top" href="/account">Đăng nhập tài khoản người mua để lưu hội thoại AI</a>
+<p class="muted" id="engine">Tra cứu trên thiết bị · Chọn chủ đề hoặc nhập câu hỏi. Không dùng AI tạo sinh trong chế độ tra cứu.</p>
+<div class="samples"><button type="button">Khóa chính và khóa ngoại</button><button type="button">KNN</button><button type="button">Naive Bayes</button><button type="button">Đệ quy</button><button type="button">Ngăn xếp và hàng đợi</button><button type="button">TCP và UDP</button><button type="button">Tiến trình và luồng</button><button type="button">Tìm kiếm nhị phân</button><button type="button">Quy nạp</button></div>
+<form class="add" id="localTutor"><label for="question">Bạn đang vướng ở bước nào?</label><textarea id="question" maxlength="800" rows="3" required placeholder="Ví dụ: Khóa chính và khóa ngoại khác nhau thế nào?"></textarea><button id="askLocal" disabled>Tra cứu lời giải</button></form>
+<div class="reply" role="status" id="answer" hidden></div>
+<script src="/tutor-w03.js?v=multi10" defer></script>
+@endif
+</section>
+W03END
+cat > routes/tutor.php <<'W03END'
+<?php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+function tutorProvider13(){return config('study.gemini')?'Gemini':(config('study.key')?'OpenAI':'');}
+Route::post('/study/ask',function(Request $request){
+ $u=requireRole($request,'buyer');
+ $data=$request->validate(['question'=>'required|string|max:2000','thread'=>'nullable|uuid','provider'=>'required|in:OpenAI,Gemini']);
+ $provider=tutorProvider13();
+ if($data['provider']!==$provider)return back()->withInput()->withErrors(['question'=>'Dịch vụ AI đã thay đổi. Vui lòng xem lại trước khi gửi.']);
+ $mine=DB::table('tutor_turns')->where('account_id',$u->id);
+ $thread=$data['thread']??null;
+ if($thread)abort_unless((clone $mine)->where('thread',$thread)->exists(),404);
+ $thread=$thread?:Str::uuid()->toString();
+ $past=(clone $mine)->where('thread',$thread)->where('state','ok')->latest('id')->limit(10)->get()->reverse();
+ $id=DB::table('tutor_turns')->insertGetId(['account_id'=>$u->id,'thread'=>$thread,'question'=>$data['question'],'state'=>'pending','provider'=>$provider,'created_at'=>now(),'updated_at'=>now()]);
+ $prompt='Bạn là trợ lý học tập đa môn cho sinh viên. Tự nhận diện môn học từ câu hỏi, hỏi lại khi dữ kiện thiếu. Giải thích bằng tiếng Việt theo từng bước, kèm ví dụ và cách kiểm tra. Không bịa nguồn. Nêu rõ khi chưa chắc chắn. Hiểu các câu hỏi tiếp nối dựa trên lịch sử trò chuyện.';
+ $state='error';$answer='';
+ try{
+  $client=Http::acceptJson()->connectTimeout(6)->timeout(35);
+  if($provider==='Gemini'){
+   $messages=[];
+   foreach($past as $turn){$messages[]=['role'=>'user','parts'=>[['text'=>$turn->question]]];$messages[]=['role'=>'model','parts'=>[['text'=>$turn->answer]]];}
+   $messages[]=['role'=>'user','parts'=>[['text'=>$data['question']]]];
+   $response=$client->withHeaders(['x-goog-api-key'=>config('study.gemini')])->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode(config('study.gemini_model')).':generateContent',['system_instruction'=>['parts'=>[['text'=>$prompt]]],'contents'=>$messages,'generationConfig'=>['maxOutputTokens'=>2048]]);
+   $answer=collect($response->json('candidates.0.content.parts',[]))->reject(fn($p)=>!empty($p['thought']))->pluck('text')->implode("\n");
+  }else{
+   $messages=[];
+   foreach($past as $turn){$messages[]=['role'=>'user','content'=>$turn->question];$messages[]=['role'=>'assistant','content'=>$turn->answer];}
+   $messages[]=['role'=>'user','content'=>$data['question']];
+   $response=$client->withToken(config('study.key'))->post('https://api.openai.com/v1/responses',['model'=>config('study.model'),'instructions'=>$prompt,'input'=>$messages,'max_output_tokens'=>900,'store'=>false]);
+   $answer=collect($response->json('output',[]))->flatMap(fn($i)=>$i['content']??[])->where('type','output_text')->pluck('text')->implode("\n");
+  }
+  $state=match(true){$response->successful()&&trim($answer)!==''=>'ok',$response->status()===429=>'quota',in_array($response->status(),[401,403])=>'auth',default=>'error'};
+ }catch(\Illuminate\Http\Client\ConnectionException $e){$state='timeout';}
+ DB::table('tutor_turns')->where('id',$id)->where('account_id',$u->id)->update(['state'=>$state,'answer'=>$state==='ok'?$answer:null,'updated_at'=>now()]);
+ return redirect('/assistant?chat='.$thread);
+})->middleware('throttle:5,1')->block(45,8);
+W03END
+cat >> public/style.css <<'W03END'
+
+.chatTools13{display:flex;gap:10px;align-items:center}.chatTools13 select{min-width:0;flex:1;width:0}.chatTools13 a{font-size:14px;font-weight:700;color:var(--accent)}.privacy13{display:block;line-height:1.4;margin:12px 0;font-size:12px}#history13{display:flex;flex-direction:column;overflow-y:auto;gap:12px;max-height:53dvh;min-height:180px;padding:12px 4px;margin:10px 0;border-block:1px solid var(--line);overscroll-behavior:contain}#history13>*{padding:11px 15px;max-width:90%;white-space:pre-wrap;overflow-wrap:anywhere;flex-shrink:0}.me13{background:var(--accent);color:var(--button-ink);align-self:end;border-radius:18px 18px 4px 18px}.ai13{align-self:start;background:color-mix(in srgb,var(--accent) 8%,var(--surface));border-radius:18px 18px 18px 4px;border:1px solid var(--line);line-height:1.55}.ai13 small{display:block;font-size:12px}.ai13 .reuse13{margin-top:7px;font-size:13px;padding:6px 10px}#send13{align-items:center}.mini #history13{max-height:calc(100dvh - 280px);min-height:95px}.mini #history13>*{font-size:14px}.mini #send13 textarea{font-size:15px}.mini #troly .ai13{white-space:normal}.ai13 div{white-space:pre-wrap}
+
+W03END
+sed -i '/^Route::post(.*study\/ask/,$d' routes/study.php
+printf '\n%s\n' "require __DIR__.'/tutor.php';" >> routes/study.php
+sed -i "/'key' => env/i\    'gemini'=>env('GEMINI_API_KEY'), 'gemini_model'=>env('GEMINI_MODEL','gemini-3.1-flash-lite')," config/study.php
+grep -q GEMINI_API_KEY config/study.php
+sed -i 's/style.css?v=rail9/style.css?v=chat13/g' resources/views/*.blade.php
+php -l routes/study.php
+php -l routes/tutor.php
+php -l config/study.php
+php -l database/migrations/2026_12_13_000003_tutor_turns.php
+TURNS13
