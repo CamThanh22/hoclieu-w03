@@ -1570,3 +1570,57 @@ grep -q "'saved'=>true" routes/social25.php
 php -l routes/social25.php
 php artisan view:cache && php artisan view:clear
 AVATAR30
+
+
+# Product thumbnails in buyer and shop order summaries
+RUN <<'ORDER31'
+set -eu
+cat > resources/views/order31.blade.php <<'LINES31'
+@foreach($details31->get($shopKey31, []) as $row31)
+<div style="display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:14px 0;border-top:1px solid #8099ac55">
+@if(isset($row31->cover) && $row31->cover>=0 && $row31->cover<9)
+<span role="img" aria-label="{{ $row31->name }}" style="flex:none;width:80px;height:100px;border-radius:6px;background:url('/textbooks.png') {{ [71,471,878][$row31->cover%3]/934*100 }}% {{ [21,425,830][intdiv($row31->cover,3)]/854*100 }}% / 391.875% 313.5% no-repeat"></span>
+@else
+<span style="width:80px;text-align:center;font-size:13px">Chưa có ảnh</span>
+@endif
+<div style="flex:1 1 145px;overflow-wrap:anywhere"><strong>{{ $row31->name }}</strong><div style="margin-top:6px">SL {{ $row31->quantity }} × {{ number_format($row31->price,0,',','.') }} ₫</div></div>
+<strong style="margin-left:auto">{{ number_format($row31->price*$row31->quantity,0,',','.') }} ₫</strong>
+</div>
+@endforeach
+LINES31
+php <<'PHP31'
+<?php
+$query=<<<'QUERY'
+@php
+$details31 = DB::table('order_items as i')->leftJoin('variants as v','v.id','=','i.variant_id')->leftJoin('products as p','p.id','=','v.product_id')->whereIn('i.shop_order_id',$source31->pluck('id'))->select('i.*','p.cover')->orderBy('i.id')->get()->groupBy('shop_order_id');
+@endphp
+QUERY;
+$actions=<<<'ACTIONS'
+@if($order->payment==='vnpay' && !$order->paid_at && $suborders->contains('status','pending') && vnpReady())
+<a class="button" href="/pay/{{ $order->id }}">Thanh toán ngay</a>
+@endif
+@if($order->payment==='cod' && $suborders->isNotEmpty() && $suborders->every(fn($row)=>$row->status==='placed_demo'))
+<form method="post" action="/cancel/{{ $order->id }}" onsubmit="return confirm('Hủy toàn bộ đơn hàng này?')">@csrf
+<button>Hủy toàn bộ đơn #{{ $order->id }}</button></form>
+@endif
+ACTIONS;
+foreach(['account','market'] as $view){
+ $file="resources/views/$view.blade.php";
+ $s=file_get_contents($file);
+ $cart=$view==='market';
+ $anchor=$cart?'@foreach ($suborders as $suborder)':'@forelse ($orders as $order)';
+ if(substr_count($s,$anchor)!==1)throw new Exception($view.' missing order loop');
+ $s=str_replace($anchor,str_replace('$source31',$cart?'$suborders':'$orders',$query)."\n".$anchor,$s);
+ $start=strpos($s,$cart?$anchor:"@foreach(DB::table('order_items')");
+ if($start===false)throw new Exception('Missing items');
+ $end=strpos($s,'@endforeach',$start);
+ if($end===false)throw new Exception('Missing loop end');
+ $key=$cart?'$suborder':'$order';
+ $include="\n@include('order31',['shopKey31'=>".$key."->id])\n";
+ $s=substr($s,0,$cart?$end:$start).$include.($cart?"@endforeach\n".$actions:'').substr($s,$end+strlen('@endforeach'));
+ $s=str_replace('href="/account">Theo dõi đơn hàng','href="/orders">Theo dõi đơn hàng',$s);
+ file_put_contents($file,$s);
+}
+PHP31
+php artisan view:cache && php artisan view:clear
+ORDER31
