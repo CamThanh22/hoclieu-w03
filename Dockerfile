@@ -1518,3 +1518,55 @@ php /tmp/layout27.php
 php -l routes/web.php
 php artisan view:cache && php artisan view:clear
 PROFILE27
+
+RUN <<'AVATAR30'
+set -e
+cat > resources/views/card25.blade.php <<'END25'
+<section class="panel card25">
+<div class="sky25 {{ $card->theme??'sea' }}"><span>✦　·　✧</span></div>
+<div class="face25">@if(!empty($card->photo))<img src="{{ $card->photo }}" alt="Ảnh đại diện">@else{{ mb_substr($card->nickname??'HL',0,2) }}@endif</div>
+<h2>{{ $card->nickname??'Thành viên' }} <small>#{{ $id }}</small></h2><p>{{ $card->bio??'' }}</p>
+@if($me!=$id)<a href="/messages?to={{ $id }}">Nhắn tin riêng ↗</a>
+@else
+<details id="opts26"><summary aria-label="Tùy chọn hồ sơ" title="Tùy chọn hồ sơ">•••</summary><div id="list26">
+<a href="/member/{{ $id }}">Xem hồ sơ</a><a href="/messages">Tin nhắn riêng</a>
+<button type="button" data-popup="edit26">Chỉnh sửa trang cá nhân</button>
+<button type="button" data-popup="key26">Mã khôi phục mật khẩu</button>
+@if(request()->is('account'))<div id="out26"></div>@endif
+</div></details>
+<script>document.addEventListener('DOMContentLoaded',()=>{const m=document.getElementById('opts26'),out=document.getElementById('out26'),f=document.querySelector('form[action="/logout"]');if(out&&f){const box=f.parentElement;if(box.matches('.panel')&&box.children.length===3&&box.firstElementChild.matches('h2')&&box.children[1].matches('p')){const label=document.createElement('small');label.textContent=box.firstElementChild.textContent+' · '+box.children[1].textContent;label.className='identity26';out.append(label);box.hidden=true;box.style.display='none'}out.append(f)}m.querySelectorAll('[data-popup]').forEach(b=>b.onclick=()=>{m.open=false;document.getElementById(b.dataset.popup).showModal()});document.addEventListener('click',e=>{if(!m.contains(e.target))m.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}})})</script>
+<dialog class="modal26" id="edit26" aria-label="Chỉnh sửa trang cá nhân"><form method="dialog"><button aria-label="Đóng">×</button></form><h3>Chỉnh sửa trang cá nhân</h3>
+<form class="edit25" action="/my-card" enctype="multipart/form-data" method="post">@csrf
+<label>Tên hiển thị<input name="nickname" placeholder="Thành viên" maxlength="50" value="{{ old('nickname',$card->nickname??'') }}"></label>
+<label>Giới thiệu<textarea name="bio" maxlength="240">{{ old('bio',$card->bio??'') }}</textarea></label>
+<label>Màu ảnh bìa<select name="theme" onchange="this.closest('.card25').querySelector('.sky25').className='sky25 '+this.value">@foreach(['sea'=>'Biển xanh','iris'=>'Tím thiên hà','rose'=>'Hồng hoàng hôn','forest'=>'Rừng thông'] as $k=>$label)<option value="{{ $k }}" @selected(($card->theme??'sea')==$k)>{{ $label }}</option>@endforeach</select></label>
+<label>Ảnh đại diện · Tối đa 15 MB<input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif"></label><small>JPG, PNG, WebP hoặc AVIF. Ảnh được cắt vuông ở giữa và thu nhỏ tự động.</small><img hidden id="preview30" alt="Ảnh đại diện mới" style="width:104px;height:104px;border-radius:50%;margin:auto"><span role="status" id="hint30" style="font-size:14px"></span>
+@if(!empty($card->photo))<label><input style="width:auto" type="checkbox" name="remove" value="1"> Gỡ ảnh hiện tại</label>@endif
+<small>Thành viên khác có thể xem tên, ảnh và giới thiệu của bạn.</small><button>Lưu hồ sơ</button></form></dialog><script src="/avatar30.js" defer></script>
+<dialog class="modal26" id="key26" aria-label="Mã khôi phục mật khẩu"><form method="dialog"><button aria-label="Đóng">×</button></form><h3>Mã khôi phục mật khẩu</h3><p>Tạo và cất mã trước khi quên mật khẩu. Mỗi mã chỉ dùng một lần. Tạo mã mới sẽ thay thế mã cũ.</p><form class="edit25" method="post" action="/recovery-key">@csrf<label>Mật khẩu hiện tại<input type="password" name="current" autocomplete="current-password" required></label><button>Tạo mã khôi phục</button></form></dialog>
+@endif
+</section>
+END25
+cat > public/avatar30.js <<'END25'
+(()=>{
+const d=document.getElementById('edit26');if(!d)return;
+const f=d.querySelector('.edit25'),input=f.elements.photo,msg=d.querySelector('#hint30'),preview=d.querySelector('#preview30'),button=f.querySelector('button'),remove=f.querySelector('[name=remove]');let seq=0,ready=null;
+function note(text,bad=false){msg.textContent=text;msg.style.color=bad?'var(--ink)':'var(--accent)';msg.style.fontWeight=bad?'700':'500'}
+function clear(){seq++;ready=null;input.value='';button.disabled=false;preview.hidden=true;preview.removeAttribute('src');note('')}
+d.addEventListener('close',clear);remove?.addEventListener('change',()=>{if(remove.checked)clear()});
+input.onchange=async()=>{let file=input.files[0],n=++seq;ready=null;preview.hidden=true;button.disabled=true;let url;
+try{if(!file){clear();return}if(remove)remove.checked=false;
+if(file.size>15*1024*1024)throw Error('Ảnh vượt 15 MB. Hãy chọn ảnh nhỏ hơn.');
+if(!/^(image\/(jpeg|png|webp|avif|heic|heif))$/i.test(file.type)&&!(/\.(jpe?g|png|webp|avif|heic|heif)$/i.test(file.name)&&!file.type))throw Error('Định dạng không hỗ trợ. Hãy chọn JPG, PNG hoặc WebP.');
+note('Đang xử lý ảnh…');const img=new Image();url=URL.createObjectURL(file);img.src=url;try{await img.decode()}catch{throw Error('Trình duyệt không đọc được ảnh này. Hãy thử bản JPG hoặc PNG.')}
+if(n!==seq)return;let c=document.createElement('canvas'),side=Math.min(img.naturalWidth,img.naturalHeight);c.width=c.height=Math.min(640,side);let ctx=c.getContext('2d');ctx.fillStyle='#e3f6fa';ctx.fillRect(0,0,c.width,c.height);ctx.imageSmoothingQuality='high';ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,c.width,c.height);
+let blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.88));if(n!==seq)return;if(!blob||blob.size>1048576)throw Error('Không thể thu nhỏ ảnh. Hãy chọn ảnh khác.');ready=blob;preview.src=c.toDataURL('image/jpeg',.88);preview.hidden=false;note('Ảnh xem trước · '+Math.ceil(blob.size/1024)+' KB. Bấm Lưu hồ sơ để áp dụng.');
+}catch(e){if(n===seq){input.value='';note(e.message,true)}}finally{if(url)URL.revokeObjectURL(url);if(n===seq)button.disabled=false}};
+f.onsubmit=async ev=>{ev.preventDefault();if(button.disabled)return;if(input.files.length&&!ready){note('Vui lòng chọn lại ảnh.',true);return}let body=new FormData(f);body.delete('photo');if(ready)body.append('photo',ready,'avatar.jpg');button.disabled=true;input.disabled=true;note('Đang lưu…');try{let res=await fetch(f.action,{method:'POST',headers:{Accept:'application/json'},body});if(res.status===419||res.status===403)throw Error('Phiên đăng nhập đã hết. Hãy đăng nhập lại.');if(res.status===429)throw Error('Vui lòng thử lại sau một phút.');if(res.status===422)throw Error('Kiểm tra lại tên (tối đa 50 ký tự), giới thiệu (240 ký tự) và ảnh.');if(!res.ok||res.redirected||!(await res.json()).saved)throw Error('Chưa lưu được hồ sơ. Hãy thử lại.');location.assign('/account')}catch(e){note(e.message,true);button.disabled=false;input.disabled=false}};
+})();
+END25
+sed -i "s/'nickname'=>'required|string|max:50'/'nickname'=>'nullable|string|max:50'/;s/return redirect('\/account')->with('done25','Đã lưu trang cá nhân.');/if(\$r->expectsJson())return response()->json(['saved'=>true]);return redirect('\/account')->with('done25','Đã lưu trang cá nhân.');/" routes/social25.php
+grep -q "'saved'=>true" routes/social25.php
+php -l routes/social25.php
+php artisan view:cache && php artisan view:clear
+AVATAR30
