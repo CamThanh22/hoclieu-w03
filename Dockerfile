@@ -1499,7 +1499,7 @@ $s=str_replace('@include("account25")',<<<'B27'
 @endif
 @endif
 B27,$s);
-foreach(['~<section\b(?:(?!</?section).)*?Đơn theo gian hàng.*?</section>~isu'=>"request()->is('orders')",'~<section\b(?:(?!</?section).)*?Tin nhắn.*?</section>~isu'=>"request()->boolean('inbox')"] as $pat=>$cond){
+foreach(['~<section\b(?:(?!</?section).)*?Đơn theo gian hàng.*?</section>~isu'=>"request()->is('orders')",'~<section\b(?:(?!</?section).)*?Đánh giá sản phẩm đã nhận.*?</section>~isu'=>"request()->is('orders')"] as $pat=>$cond){
 $s=preg_replace_callback($pat,fn($m)=>"\n@if(".$cond.")\n".$m[0]."\n@endif\n",$s,1,$count);if(!$count){preg_match_all('~<section[^>]*>|<h2>[^<]*~',$s,$tags);echo 'MISSING27 '.implode('|',$tags[0]);exit(3);}}
 $s=str_replace('</main>',<<<'B27'
 @if($account && (request()->is('orders') || request()->boolean('inbox')))
@@ -1507,7 +1507,8 @@ $s=str_replace('</main>',<<<'B27'
 @endif
 <script>if(location.hash==='#messages'&&!location.search.includes('inbox=1'))location.replace('/account?inbox=1#messages')</script>
 </main>
-B27,$s);file_put_contents($f,$s);
+B27,$s);$s=preg_replace_callback('~@include\([^\n)]*(?:message|chat|inbox)[^\n)]*\)~i',fn($m)=>"\n@if(request()->boolean('inbox'))\n".$m[0]."\n@endif\n",$s);
+$s=str_replace('</main>',"<script>if(!location.search.includes('inbox=1'))document.getElementById('messages')?.remove()</script></main>",$s);file_put_contents($f,$s);
 $f=$d.'rail9.blade.php';$s=file_get_contents($f);$s=str_replace('<a href="/cart">','<a href="/orders"><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>Đơn hàng</a><a href="/cart">',$s);file_put_contents($f,$s);
 $f=$d.'card25.blade.php';$s=file_get_contents($f);file_put_contents($f,str_replace('<a href="/messages">Tin nhắn riêng</a>','<a href="/messages">Tin nhắn riêng</a><a href="/orders">Đơn hàng</a><a href="/account?inbox=1#messages">Tin nhắn giao dịch</a>',$s));
 $f=$d.'hlinbox.blade.php';file_put_contents($f,str_replace('class="panel hlUpdate" href="/account"','class="panel hlUpdate" href="/orders"',file_get_contents($f)));
