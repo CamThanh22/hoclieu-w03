@@ -1277,3 +1277,138 @@ cat >> public/style.css <<'STYLE23'
 STYLE23
 grep -q room23 resources/views/classes17.blade.php
 ROOMLINK23
+
+RUN <<'SOCIAL25'
+set -e
+mkdir -p app/Http/Middleware
+cat > database/migrations/2026_12_14_000008_social25.php <<'END25'
+<?php
+use Illuminate\Support\Facades\Schema;
+return new class extends Illuminate\Database\Migrations\Migration {
+ function up():void{
+ Schema::create('cards25',function($t){$t->unsignedBigInteger('id')->primary();$t->string('nickname',50)->nullable();$t->string('bio',240)->nullable();$t->string('theme')->default('sea');$t->longText('photo')->nullable();$t->string('recovery')->nullable();$t->unsignedInteger('epoch')->default(0);});
+ Schema::create('dm25',function($t){$t->id();$t->unsignedBigInteger('sender');$t->unsignedBigInteger('recipient');$t->text('body');$t->timestamp('created_at')->useCurrent();$t->index(['sender','recipient','id']);$t->index(['recipient','id']);});}
+ function down():void{Schema::dropIfExists('dm25');Schema::dropIfExists('cards25');}
+};
+END25
+cat > routes/social25.php <<'END25'
+<?php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB,Route,Hash};
+function member25($r){$a=account($r);abort_unless($a && $a->active,403);return $a->id;}
+function card25($id){return DB::table('cards25')->find($id);}
+function person25($id){abort_unless(DB::table('accounts')->where('active',1)->where('id',$id)->exists(),404);return card25($id);}
+Route::get('/recover',fn()=>view('social25',['mode'=>'recover']));
+Route::post('/recovery-key',function(Request $r){
+ $id=member25($r);$r->validate(['current'=>'required|string|max:255']);
+ $key=bin2hex(random_bytes(16));
+ DB::transaction(function()use($r,$id,$key){$a=DB::table('accounts')->lockForUpdate()->find($id);
+ if(!password_verify($r->current,$a->password))throw \Illuminate\Validation\ValidationException::withMessages(['current'=>'Mật khẩu chưa đúng.']);
+ DB::table('cards25')->updateOrInsert(['id'=>$id],['recovery'=>hash('sha256',$key)]);});
+ return response()->view('social25',['mode'=>'key','key'=>$key])->header('Cache-Control','no-store');
+})->middleware('throttle:5,1');
+Route::post('/recover',function(Request $r){
+ $r->validate(['email'=>'required|email|max:255','code'=>'required|string|max:100','password'=>'required|string|min:10|max:72|confirmed']);
+ $ok=DB::transaction(function()use($r){$a=DB::table('accounts')->where('active',1)->where('email',$r->email)->lockForUpdate()->first();
+ if(!$a)return false;$c=DB::table('cards25')->lockForUpdate()->find($a->id);
+ if(!$c?->recovery||!hash_equals($c->recovery,hash('sha256',strtolower(trim($r->code)))))return false;
+ DB::table('accounts')->where('id',$a->id)->update(['password'=>Hash::make($r->password)]);
+ DB::table('cards25')->where('id',$a->id)->update(['epoch'=>$c->epoch+1,'recovery'=>null]);return true;});
+ if(!$ok)return back()->withErrors(['code'=>'Email hoặc mã khôi phục không đúng, hoặc mã đã được dùng.']);
+ $r->session()->invalidate();$r->session()->regenerateToken();return redirect('/account')->with('done25','Đã đổi mật khẩu. Hãy đăng nhập và tạo mã mới.');
+})->middleware('throttle:5,1');
+Route::get('/member/{id}',function(Request $r,int $id){$me=member25($r);$card=person25($id);return view('social25',compact('me','card','id')+['mode'=>'profile']);})->whereNumber('id');
+Route::post('/my-card',function(Request $r){$id=member25($r);
+ $d=$r->validate(['nickname'=>'required|string|max:50','bio'=>'nullable|string|max:240','theme'=>'required|in:sea,iris,rose,forest','photo'=>'nullable|image|mimes:jpeg,png,webp|max:1024|dimensions:max_width=4096,max_height=4096']);
+ unset($d['photo']);if($r->boolean('remove'))$d['photo']=null;
+ if($f=$r->file('photo')){$mime=$f->getMimeType();abort_unless(in_array($mime,['image/jpeg','image/png','image/webp']),422);$d['photo']='data:'.$mime.';base64,'.base64_encode(file_get_contents($f->path()));}
+ DB::table('cards25')->updateOrInsert(['id'=>$id],$d);return redirect('/account')->with('done25','Đã lưu trang cá nhân.');})->middleware('throttle:10,1');
+Route::get('/messages',function(Request $r){if(!account($r))return view('social25',['mode'=>'guest']);$me=member25($r);$id=$r->integer('to');
+ if($id){abort_if($id==$me,404);$card=person25($id);return response()->view('social25',compact('me','id','card')+['mode'=>'chat'])->header('Cache-Control','no-store');}
+ $q=mb_substr($r->string('q')->toString(),0,50);
+ $recent=DB::table('dm25')->where('sender',$me)->orWhere('recipient',$me)->selectRaw('CASE WHEN sender=? THEN recipient ELSE sender END AS peer, MAX(id) AS last_id',[$me])->groupBy('peer');
+ $people=DB::table('accounts as a')->leftJoin('cards25 as c','a.id','=','c.id')->leftJoinSub($recent,'d','a.id','=','d.peer')->where('a.active',1)->where('a.id','!=',$me)->when($q!=='',fn($b)=>$b->where(fn($x)=>$x->where('c.nickname','like','%'.$q.'%')->orWhere('a.id',(int)ltrim($q,'#'))))->orderByDesc('d.last_id')->orderBy('a.id')->simplePaginate(12,['a.id','c.nickname','c.photo','d.last_id'])->withQueryString();
+ return view('social25',compact('people','me','q')+['mode'=>'list']);});
+Route::match(['GET','POST'],'/messages/{id}',function(Request $r,int $id){$me=member25($r);abort_if($me==$id,403);abort_unless(DB::table('accounts')->where('active',1)->where('id',$id)->exists(),404);
+ if($r->isMethod('post')){$r->validate(['body'=>'required|string|max:1500']);DB::table('dm25')->insert(['sender'=>$me,'recipient'=>$id,'body'=>$r->body]);return response()->noContent();}
+ $rows=DB::table('dm25')->where(fn($x)=>$x->where(['sender'=>$me,'recipient'=>$id])->orWhere(['sender'=>$id,'recipient'=>$me]))->orderByDesc('id')->limit(100)->get(['id','body','sender','created_at'])->reverse()->values();return response()->json($rows)->header('Cache-Control','private, no-store');})->whereNumber('id')->middleware('throttle:60,1');
+END25
+cat > app/Http/Middleware/Epoch25.php <<'END25'
+<?php
+namespace App\Http\Middleware;
+class Epoch25 {
+ public function handle($r,$next){
+ $a=\account($r);
+ if($a){$v=\Illuminate\Support\Facades\DB::table('cards25')->where('id',$a->id)->value('epoch')??0;
+ if($v && (int)$r->session()->get('epoch25_'.$a->id,0)!==(int)$v){$r->session()->invalidate();$r->session()->regenerateToken();return $r->expectsJson()?response()->json([],401):redirect('/account');}}
+ $out=$next($r);
+ if($r->is('login','register') && ($b=\account($r)))$r->session()->put('epoch25_'.$b->id,\Illuminate\Support\Facades\DB::table('cards25')->where('id',$b->id)->value('epoch')??0);
+ return $out;
+ }
+}
+END25
+cat > resources/views/card25.blade.php <<'END25'
+<section class="panel card25">
+<div class="sky25 {{ $card->theme??'sea' }}"><span>✦　·　✧</span></div>
+<div class="face25">@if(!empty($card->photo))<img src="{{ $card->photo }}" alt="Ảnh đại diện">@else{{ mb_substr($card->nickname??'HL',0,2) }}@endif</div>
+<h2>{{ $card->nickname??'Thành viên' }} <small>#{{ $id }}</small></h2><p>{{ $card->bio??'' }}</p>
+@if($me!=$id)<a href="/messages?to={{ $id }}">Nhắn tin riêng ↗</a>
+@else
+<div class="row25"><a href="/messages">Tin nhắn riêng</a><a href="/member/{{ $id }}">Xem hồ sơ</a></div>
+<details><summary>Chỉnh sửa trang cá nhân</summary>
+<form class="edit25" action="/my-card" enctype="multipart/form-data" method="post">@csrf
+<label>Tên hiển thị<input name="nickname" required maxlength="50" value="{{ old('nickname',$card->nickname??'') }}"></label>
+<label>Giới thiệu<textarea name="bio" maxlength="240">{{ old('bio',$card->bio??'') }}</textarea></label>
+<label>Màu ảnh bìa<select name="theme" onchange="this.closest('.card25').querySelector('.sky25').className='sky25 '+this.value">@foreach(['sea'=>'Biển xanh','iris'=>'Tím thiên hà','rose'=>'Hồng hoàng hôn','forest'=>'Rừng thông'] as $k=>$label)<option value="{{ $k }}" @selected(($card->theme??'sea')==$k)>{{ $label }}</option>@endforeach</select></label>
+<label>Ảnh đại diện · JPG, PNG, WebP tối đa 1 MB<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+@if(!empty($card->photo))<label><input style="width:auto" type="checkbox" name="remove" value="1"> Gỡ ảnh hiện tại</label>@endif
+<small>Thành viên khác có thể xem tên, ảnh và giới thiệu của bạn.</small><button>Lưu hồ sơ</button></form></details>
+<details><summary>Mã khôi phục mật khẩu</summary><p>Tạo và cất mã trước khi quên mật khẩu. Mỗi mã chỉ dùng một lần. Tạo mã mới sẽ thay thế mã cũ.</p><form class="edit25" method="post" action="/recovery-key">@csrf<label>Mật khẩu hiện tại<input type="password" name="current" autocomplete="current-password" required></label><button>Tạo mã khôi phục</button></form></details>
+@endif
+</section>
+END25
+cat > resources/views/account25.blade.php <<'END25'
+<link rel="stylesheet" href="/social25.css">
+@if(session('done25'))<p class="notice" role="status">{{ session('done25') }}</p>@endif
+@if(account(request()))
+@php($uid25=account(request())->id)
+@include('card25',['id'=>$uid25,'me'=>$uid25,'card'=>card25($uid25)])
+@else
+<script>document.addEventListener('DOMContentLoaded',()=>{let f=document.querySelector('form[action="/login"]');if(f){let a=document.createElement('a');a.href='/recover';a.textContent='Quên mật khẩu?';a.style.color='var(--accent)';f.append(a)}})</script>
+@endif
+END25
+cat > resources/views/social25.blade.php <<'END25'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Tài khoản · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css?v=room23"><link rel="stylesheet" href="/social25.css"><script>if(self!==top)document.documentElement.classList.add('mini')</script></head><body><main class="space25">
+<a class="back25" href="/account">← Tài khoản</a>
+@if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+@if($mode==='recover')<section class="panel"><h2>Quên mật khẩu?</h2><p>Dùng mã đã lưu từ mục Tài khoản. Nếu chưa tạo mã, hãy liên hệ quản trị viên để được hỗ trợ xác minh.</p><form class="edit25" method="post" action="/recover">@csrf<label>Email đã đăng ký<input type="email" required name="email"></label><label>Mã khôi phục<input name="code" required autocomplete="off"></label><label>Mật khẩu mới · 10–72 ký tự<input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="72" required></label><label>Nhập lại mật khẩu mới<input type="password" name="password_confirmation" autocomplete="new-password" required></label><button>Đặt lại mật khẩu</button></form></section>
+@elseif($mode==='key')<section class="panel"><h2>Mã khôi phục của bạn</h2><p>Hãy lưu mã ở nơi an toàn ngay bây giờ. Không gửi mã cho người khác.</p><code>{{ $key }}</code><p><a href="/account">Đã lưu mã</a></p></section>
+@elseif($mode==='guest')<p><a target="_top" href="/account">Đăng nhập để nhắn tin riêng →</a></p>
+@elseif($mode==='profile')@include('card25')
+@elseif($mode==='list')<h3>Tin nhắn riêng</h3><form class="row25" action="/messages"><input name="q" aria-label="Tìm thành viên" placeholder="Tên hiển thị hoặc mã số" value="{{ $q }}"><button>Tìm</button></form>
+@forelse($people as $u)<a class="person25" href="/messages?to={{ $u->id }}"><span class="face25">@if($u->photo)<img alt="" src="{{ $u->photo }}">@else{{ mb_substr($u->nickname??'HL',0,2) }}@endif</span><span>{{ $u->nickname??'Thành viên' }} #{{ $u->id }}<br><small>{{ $u->last_id?'Tiếp tục trò chuyện':'Nhắn tin' }}</small></span></a>@empty<p>Chưa tìm thấy thành viên.</p>@endforelse
+<div class="row25">@if($people->previousPageUrl())<a href="{{ $people->previousPageUrl() }}">← Trước</a>@endif @if($people->nextPageUrl())<a href="{{ $people->nextPageUrl() }}">Tiếp →</a>@endif</div>
+@else<div class="row25"><a href="/messages">←</a><a href="/member/{{ $id }}">{{ $card->nickname??'Thành viên' }} #{{ $id }} ↗</a></div><small>Riêng tư · 100 tin gần nhất</small><div id="log25" role="log" data-me="{{ $me }}"></div><form id="send25" class="row25" method="post" action="/messages/{{ $id }}">@csrf<input name="body" maxlength="1500" placeholder="Nhập tin nhắn…" aria-label="Tin nhắn riêng" required autocomplete="off"><button>Gửi</button></form><small id="err25" role="status"></small><script src="/dm25.js"></script>
+@endif</main></body></html>
+END25
+cat > public/social25.css <<'END25'
+.space25{width:min(100%,620px);margin:auto;padding:16px;box-sizing:border-box;overflow-wrap:anywhere}.mini .back25{display:none}.card25{overflow:hidden;overflow-wrap:anywhere}.card25 .sky25{height:130px;border-radius:16px;background:radial-gradient(circle at 80% 40%,#fff 0 12px,#ffffff30 13px,transparent 65px),linear-gradient(125deg,#07335e,#009993);color:white;font-size:30px;padding:20px;box-sizing:border-box}.sky25.iris{background:linear-gradient(120deg,#32235c,#9582ff)}.sky25.rose{background:linear-gradient(120deg,#a33067,#ffb58f)}.sky25.forest{background:linear-gradient(120deg,#004846,#78ba86)}.face25{display:grid;place-items:center;background:#d1f6ff;color:#074858;font-weight:bold;width:88px;height:88px;border-radius:50%;border:4px solid var(--surface);overflow:hidden;margin:-43px 0 0 18px;position:relative;flex:none}.face25 img{width:100%;height:100%;object-fit:cover;position:absolute}.card25 h2{margin:10px 0}.card25 details,.person25{border-top:1px solid var(--line);padding:14px 0;margin-top:10px}.card25 summary,.space25 a,.card25 a{cursor:pointer;color:var(--accent);font-weight:650}.edit25,.edit25 label{display:grid;gap:10px;min-width:0}.edit25{margin-top:16px;max-width:540px}.edit25 input,.edit25 textarea,.edit25 select,.row25 input{min-width:0;width:100%;box-sizing:border-box}.person25,.row25{display:flex;gap:12px;align-items:center;text-decoration:none}.row25 button{flex:none;width:auto}.card25 .row25{flex-wrap:wrap}.person25 .face25{width:44px;height:44px;margin:0;border:0}.person25:hover{background:color-mix(in srgb,var(--accent) 7%,transparent)}#log25{height:clamp(150px,calc(100dvh - 200px),520px);overflow:auto;display:flex;flex-direction:column;gap:10px;padding:12px 0}#log25 div{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:17px 17px 17px 4px;padding:10px 14px;max-width:82%;white-space:pre-wrap}#log25 .mine{align-self:flex-end;background:#006979;color:white;border-radius:17px 17px 4px 17px}#log25 small{display:block;font-size:11px;color:inherit;opacity:.8}
+END25
+cat > public/dm25.js <<'END25'
+const f=document.querySelector('#send25'),log=document.querySelector('#log25'),err=document.querySelector('#err25'),btn=f.querySelector('button'),headers={Accept:'application/json'};let last=-1,seq=0;
+async function load(){let n=++seq;try{let r=await fetch(f.action,{headers,cache:'no-store'});if(!r.ok)throw Error();let a=await r.json();if(n!==seq)return;let id=a.at(-1)?.id||0;if(last===id)return;let scroll=last<0||log.scrollHeight-log.clientHeight-log.scrollTop<70;last=id;log.textContent=id?'':'Hãy gửi lời chào đầu tiên.';for(let m of a){let d=document.createElement('div'),s=document.createElement('small');d.textContent=m.body;if(m.sender==log.dataset.me)d.className='mine';s.textContent=new Date(m.created_at.replace(' ','T')+'Z').toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'numeric',month:'numeric'});d.append(s);log.append(d)}if(scroll)log.scrollTop=log.scrollHeight}catch{err.textContent='Không tải được tin nhắn. Hãy tải lại trang.'}}
+f.onsubmit=async e=>{e.preventDefault();if(btn.disabled)return;btn.disabled=true;err.textContent='';let v=f.elements.body;v.readOnly=true;try{let r=await fetch(f.action,{method:'POST',headers,body:new FormData(f)});if(r.status!==204)throw Error();v.value='';await load();log.scrollTop=log.scrollHeight}catch{err.textContent='Chưa gửi được. Vui lòng thử lại.'}finally{btn.disabled=false;v.readOnly=false;v.focus()}};load();setInterval(()=>{if(!document.hidden)load()},6000)
+END25
+cat >> routes/web.php <<'END25'
+
+require __DIR__.'/social25.php';
+app('router')->pushMiddlewareToGroup('web',\App\Http\Middleware\Epoch25::class);
+END25
+sed -i '/<main class="wrap">/a @include("account25")' resources/views/account.blade.php
+grep -q account25 resources/views/account.blade.php
+sed -i 's/data-chat="discussion"/data-chat="messages"/g;s/Thảo luận/Tin nhắn riêng/g' resources/views/hldock.blade.php
+php -l routes/social25.php
+php -l routes/web.php
+php -l app/Http/Middleware/Epoch25.php
+php -l database/migrations/2026_12_14_000008_social25.php
+SOCIAL25
