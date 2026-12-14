@@ -1499,8 +1499,8 @@ $s=str_replace('@include("account25")',<<<'B27'
 @endif
 @endif
 B27,$s);
-foreach(['~<section[^>]*>\s*<h2>Đơn theo gian hàng</h2>.*?</section>~su'=>"request()->is('orders')",'~<section[^>]*id="messages"[^>]*>.*?</section>~su'=>"request()->boolean('inbox')"] as $pat=>$cond){
-$s=preg_replace_callback($pat,fn($m)=>"\n@if(".$cond.")\n".$m[0]."\n@endif\n",$s,1,$count);if(!$count)exit(3);}
+foreach(['~<section\b(?:(?!</?section).)*?Đơn theo gian hàng.*?</section>~isu'=>"request()->is('orders')",'~<section\b(?:(?!</?section).)*?Tin nhắn.*?</section>~isu'=>"request()->boolean('inbox')"] as $pat=>$cond){
+$s=preg_replace_callback($pat,fn($m)=>"\n@if(".$cond.")\n".$m[0]."\n@endif\n",$s,1,$count);if(!$count){preg_match_all('~<section[^>]*>|<h2>[^<]*~',$s,$tags);echo 'MISSING27 '.implode('|',$tags[0]);exit(3);}}
 $s=str_replace('</main>',<<<'B27'
 @if($account && (request()->is('orders') || request()->boolean('inbox')))
 <script>document.querySelector('form[action="/logout"]')?.closest('section')?.setAttribute('hidden','')</script>
