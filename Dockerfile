@@ -1412,3 +1412,38 @@ php -l routes/web.php
 php -l app/Http/Middleware/Epoch25.php
 php -l database/migrations/2026_12_14_000008_social25.php
 SOCIAL25
+
+RUN <<'MENU26'
+set -e
+cat > resources/views/card25.blade.php <<'END25'
+<section class="panel card25">
+<div class="sky25 {{ $card->theme??'sea' }}"><span>✦　·　✧</span></div>
+<div class="face25">@if(!empty($card->photo))<img src="{{ $card->photo }}" alt="Ảnh đại diện">@else{{ mb_substr($card->nickname??'HL',0,2) }}@endif</div>
+<h2>{{ $card->nickname??'Thành viên' }} <small>#{{ $id }}</small></h2><p>{{ $card->bio??'' }}</p>
+@if($me!=$id)<a href="/messages?to={{ $id }}">Nhắn tin riêng ↗</a>
+@else
+<details id="opts26"><summary aria-label="Tùy chọn hồ sơ" title="Tùy chọn hồ sơ">•••</summary><div id="list26">
+<a href="/member/{{ $id }}">Xem hồ sơ</a><a href="/messages">Tin nhắn riêng</a>
+<button type="button" data-popup="edit26">Chỉnh sửa trang cá nhân</button>
+<button type="button" data-popup="key26">Mã khôi phục mật khẩu</button>
+@if(request()->is('account'))<div id="out26"></div>@endif
+</div></details>
+<script>document.addEventListener('DOMContentLoaded',()=>{const m=document.getElementById('opts26'),out=document.getElementById('out26'),f=document.querySelector('form[action="/logout"]');if(out&&f){const box=f.parentElement;if(box.matches('.panel')&&box.children.length===3&&box.firstElementChild.matches('h2')&&box.children[1].matches('p')){const label=document.createElement('small');label.textContent=box.firstElementChild.textContent+' · '+box.children[1].textContent;label.className='identity26';out.append(label);box.hidden=true;box.style.display='none'}out.append(f)}m.querySelectorAll('[data-popup]').forEach(b=>b.onclick=()=>{m.open=false;document.getElementById(b.dataset.popup).showModal()});document.addEventListener('click',e=>{if(!m.contains(e.target))m.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}})})</script>
+<dialog class="modal26" id="edit26" aria-label="Chỉnh sửa trang cá nhân"><form method="dialog"><button aria-label="Đóng">×</button></form><h3>Chỉnh sửa trang cá nhân</h3>
+<form class="edit25" action="/my-card" enctype="multipart/form-data" method="post">@csrf
+<label>Tên hiển thị<input name="nickname" required maxlength="50" value="{{ old('nickname',$card->nickname??'') }}"></label>
+<label>Giới thiệu<textarea name="bio" maxlength="240">{{ old('bio',$card->bio??'') }}</textarea></label>
+<label>Màu ảnh bìa<select name="theme" onchange="this.closest('.card25').querySelector('.sky25').className='sky25 '+this.value">@foreach(['sea'=>'Biển xanh','iris'=>'Tím thiên hà','rose'=>'Hồng hoàng hôn','forest'=>'Rừng thông'] as $k=>$label)<option value="{{ $k }}" @selected(($card->theme??'sea')==$k)>{{ $label }}</option>@endforeach</select></label>
+<label>Ảnh đại diện · JPG, PNG, WebP tối đa 1 MB<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+@if(!empty($card->photo))<label><input style="width:auto" type="checkbox" name="remove" value="1"> Gỡ ảnh hiện tại</label>@endif
+<small>Thành viên khác có thể xem tên, ảnh và giới thiệu của bạn.</small><button>Lưu hồ sơ</button></form></dialog>
+<dialog class="modal26" id="key26" aria-label="Mã khôi phục mật khẩu"><form method="dialog"><button aria-label="Đóng">×</button></form><h3>Mã khôi phục mật khẩu</h3><p>Tạo và cất mã trước khi quên mật khẩu. Mỗi mã chỉ dùng một lần. Tạo mã mới sẽ thay thế mã cũ.</p><form class="edit25" method="post" action="/recovery-key">@csrf<label>Mật khẩu hiện tại<input type="password" name="current" autocomplete="current-password" required></label><button>Tạo mã khôi phục</button></form></dialog>
+@endif
+</section>
+END25
+cat >> public/social25.css <<'END25'
+
+.panel.card25{position:relative;overflow:visible}.sky25{position:relative}.card25 #opts26{position:absolute;right:clamp(24px,4vw,42px);top:clamp(24px,4vw,42px);z-index:8;margin:0;padding:0;border:0}.card25 #opts26 summary{display:grid;place-items:center;list-style:none;color:white;background:#08253fcc;border:1px solid #ffffff66;border-radius:50%;width:42px;height:42px;letter-spacing:2px;padding:0}.card25 #opts26 summary::-webkit-details-marker{display:none}#opts26 summary:hover,#opts26[open] summary{background:#073450}#list26{position:absolute;right:0;top:50px;background:var(--surface);background-color:color-mix(in srgb,var(--surface) 98%,var(--ink));backdrop-filter:blur(22px);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:7px;width:min(265px,calc(100vw - 85px));max-height:60dvh;overflow:auto;box-shadow:0 12px 34px #00162d35}#list26 :is(button,a){display:block;width:100%;box-sizing:border-box;padding:11px 12px;text-align:left;font-size:15px;font-weight:600;color:inherit;background:transparent;text-decoration:none;border:none;border-radius:10px;box-shadow:none;line-height:1.4}#list26 :is(button,a):hover{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}#out26 form{margin:0;display:block}#out26 button{color:var(--accent)}.identity26{display:block;font-size:13px;overflow-wrap:anywhere;padding:10px 12px 0;border-top:1px solid var(--line)}.modal26{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:20px;width:min(480px,92vw);box-sizing:border-box;padding:22px;max-height:86dvh;overflow:auto;backdrop-filter:blur(30px)}.modal26::backdrop{background:#00112699}.modal26 h3{margin:5px 0 18px}.modal26 form[method=dialog]{float:right;margin:0}.modal26 form[method=dialog] button{background:transparent;color:var(--ink);font-size:24px;padding:0 8px}
+END25
+sed -i 's/social25.css/social25.css?v=26/g' resources/views/account25.blade.php resources/views/social25.blade.php
+MENU26
