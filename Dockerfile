@@ -1591,9 +1591,9 @@ LINES31
 php <<'PHP31'
 <?php
 $query=<<<'QUERY'
-@php
+<?php
 $details31 = DB::table('order_items as i')->leftJoin('variants as v','v.id','=','i.variant_id')->leftJoin('products as p','p.id','=','v.product_id')->whereIn('i.shop_order_id',$source31->pluck('id'))->select('i.*','p.cover')->orderBy('i.id')->get()->groupBy('shop_order_id');
-@endphp
+?>
 QUERY;
 $actions=<<<'ACTIONS'
 @if($order->payment==='vnpay' && !$order->paid_at && $suborders->contains('status','pending') && vnpReady())
@@ -1622,5 +1622,7 @@ foreach(['account','market'] as $view){
  file_put_contents($file,$s);
 }
 PHP31
-php artisan view:cache && php artisan view:clear
+php artisan view:cache
+for file in storage/framework/views/*.php; do php -l "$file" >/dev/null; done
+php artisan view:clear
 ORDER31
