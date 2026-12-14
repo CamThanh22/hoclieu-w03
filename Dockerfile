@@ -1447,3 +1447,73 @@ cat >> public/social25.css <<'END25'
 END25
 sed -i 's/social25.css/social25.css?v=26/g' resources/views/account25.blade.php resources/views/social25.blade.php
 MENU26
+
+RUN <<'PROFILE27'
+set -e
+cat > resources/views/home27.blade.php <<'END25'
+@php
+$author27=card25($account->id);
+$states=['paid'=>'Đã thanh toán','pending'=>'Chờ thanh toán','cancelled'=>'Đã hủy','placed_demo'=>'Chờ đóng gói','packing'=>'Đang đóng gói','shipped'=>'Đã gửi','delivered'=>'Đã giao'];
+$recent27=DB::table('shop_orders as s')->join('orders as o','o.id','=','s.order_id')->where('o.account_id',$account->id)->select('s.*')->orderByDesc('s.id')->limit(3)->get();
+$classes27=DB::table('lesson_bookings as b')->join('lessons as l','b.lesson_id','=','l.id')->where('b.account_id',$account->id)->orderByRaw('CASE WHEN l.starts_at >= ? THEN 0 ELSE 1 END',[now()->subHour()])->orderBy('l.starts_at')->limit(3)->get(['l.id','l.title','l.starts_at']);
+$swap27=request('articles')==='exchange';
+$posts27=DB::table($swap27?'exchange_posts':'discussions')->where('account_id',$account->id)->orderByDesc('id')->simplePaginate(6)->withQueryString();
+@endphp
+<div class="home27"><div><section class="panel"><h2>Bài viết của tôi</h2><nav class="tabs27"><a aria-current="{{ $swap27?'false':'page' }}" href="/account#posts27">Thảo luận</a><a aria-current="{{ $swap27?'page':'false' }}" href="/account?articles=exchange#posts27">Trao đổi</a></nav>
+<div id="posts27"></div><a class="create27" href="{{ $swap27?'/exchange':'/discussion' }}">＋ {{ $swap27?'Đăng tin trao đổi':'Viết bài thảo luận' }}</a>
+@forelse($posts27 as $post27)
+<article><small>{{ $author27?->nickname??'Thành viên' }} · {{ \Carbon\Carbon::parse($post27->created_at,'UTC')->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</small>
+@if($swap27)<h3>{{ $post27->title }}</h3>@endif
+<p style="white-space:pre-wrap">{{ $post27->body }}</p><a href="{{ $swap27?'/exchange?mine=1&item='.$post27->id:'/discussion#post-'.$post27->id }}">Xem bài viết →</a></article>
+@empty<p class="quiet27">{{ $swap27?'Bạn chưa đăng tin trao đổi.':'Bạn chưa đăng bài thảo luận.' }}</p>@endforelse
+<nav class="tabs27">@if($posts27->previousPageUrl())<a href="{{ $posts27->previousPageUrl() }}#posts27">← Trước</a>@endif @if($posts27->nextPageUrl())<a href="{{ $posts27->nextPageUrl() }}#posts27">Tiếp →</a>@endif</nav>
+</section></div>
+<aside><section class="panel"><h3>Đơn hàng gần đây</h3>
+@forelse($recent27 as $o27)<a class="line27" href="/orders"><small>Đơn #{{ $o27->order_id }} · {{ $states[$o27->status]??$o27->status }}</small>{{ $o27->shop_name }}</a>@empty<p>Bạn chưa có đơn hàng.</p>@endforelse<a href="/orders">Xem tất cả đơn hàng →</a></section>
+<section class="panel"><h3>Lớp đã đăng ký</h3>@forelse($classes27 as $c27)<a class="line27" href="/class/{{ $c27->id }}"><small>{{ \Carbon\Carbon::parse($c27->starts_at,'UTC')->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y · H:i') }}</small>{{ $c27->title }}</a>@empty<p>Bạn chưa đăng ký lớp nào.</p>@endforelse<a href="/study#lop">Xem lịch học →</a></section></aside></div>
+END25
+cat > resources/views/look27.blade.php <<'END25'
+.home27{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:18px;align-items:start;overflow-wrap:anywhere}.home27 .panel{margin:0 0 16px;padding:clamp(16px,2vw,24px)}.home27 :is(h2,h3){margin:0 0 14px}.home27 h2{font-size:23px}.home27 h3{font-size:18px}.home27 a,.orders27 a{color:var(--accent);font-weight:650;text-decoration:none}.home27 a:hover{text-decoration:underline}.tabs27,.orders27{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.tabs27 a,.create27{display:block;padding:9px 15px;border-radius:18px;background:color-mix(in srgb,var(--accent) 8%,transparent)}.tabs27 a[aria-current=page]{background:var(--accent);color:var(--button-ink,#fff)}.create27{margin:16px 0;border:1px solid var(--line);border-radius:14px;padding:15px}.home27 article,.home27 .line27{display:grid;gap:5px;border-top:1px solid var(--line);padding:14px 0;color:var(--ink)}.home27 .line27 small{color:var(--accent)}.home27 aside a{font-size:14px}.home27 p{margin:8px 0 14px}.orders27{justify-content:space-between;margin-bottom:16px}.orders27 h2{margin:0}.quiet27{padding:24px 0;text-align:center;color:var(--muted)}@media(max-width:850px){.home27{grid-template-columns:minmax(0,1fr);gap:0}}
+END25
+cat >> routes/web.php <<'END25'
+
+foreach(\Illuminate\Support\Facades\Route::getRoutes()->getRoutes() as $original27){
+ if($original27->uri()==='account' && in_array('GET',$original27->methods())){
+ \Illuminate\Support\Facades\Route::get('/orders',$original27->getAction('uses'));break;
+ }
+}
+END25
+cat > /tmp/layout27.php <<'END25'
+<?php
+$d='resources/views/';$f=$d.'account.blade.php';$s=file_get_contents($f);
+$s=str_replace('@include("account25")',<<<'B27'
+<style>@include('look27')</style>
+@if(request()->is('orders'))
+<div class="orders27"><h2>Đơn hàng của tôi</h2><a href="/account">← Hồ sơ</a><a href="/cart">Giỏ hàng →</a></div>
+@elseif(request()->boolean('inbox') && $account)
+<a href="/account">← Hồ sơ</a>
+@else
+@include('account25')
+@if($account)
+@include('home27')
+@endif
+@endif
+B27,$s);
+foreach(['~<section[^>]*>\s*<h2>Đơn theo gian hàng</h2>.*?</section>~su'=>"request()->is('orders')",'~<section[^>]*id="messages"[^>]*>.*?</section>~su'=>"request()->boolean('inbox')"] as $pat=>$cond){
+$s=preg_replace_callback($pat,fn($m)=>"\n@if(".$cond.")\n".$m[0]."\n@endif\n",$s,1,$count);if(!$count)exit(3);}
+$s=str_replace('</main>',<<<'B27'
+@if($account && (request()->is('orders') || request()->boolean('inbox')))
+<script>document.querySelector('form[action="/logout"]')?.closest('section')?.setAttribute('hidden','')</script>
+@endif
+<script>if(location.hash==='#messages'&&!location.search.includes('inbox=1'))location.replace('/account?inbox=1#messages')</script>
+</main>
+B27,$s);file_put_contents($f,$s);
+$f=$d.'rail9.blade.php';$s=file_get_contents($f);$s=str_replace('<a href="/cart">','<a href="/orders"><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>Đơn hàng</a><a href="/cart">',$s);file_put_contents($f,$s);
+$f=$d.'card25.blade.php';$s=file_get_contents($f);file_put_contents($f,str_replace('<a href="/messages">Tin nhắn riêng</a>','<a href="/messages">Tin nhắn riêng</a><a href="/orders">Đơn hàng</a><a href="/account?inbox=1#messages">Tin nhắn giao dịch</a>',$s));
+$f=$d.'hlinbox.blade.php';file_put_contents($f,str_replace('class="panel hlUpdate" href="/account"','class="panel hlUpdate" href="/orders"',file_get_contents($f)));
+$f=$d.'hlnav.blade.php';file_put_contents($f,str_replace('<a href="/notifications">','<a href="/orders">Đơn hàng</a><a href="/notifications">',file_get_contents($f)));
+END25
+php /tmp/layout27.php
+php -l routes/web.php
+php artisan view:cache && php artisan view:clear
+PROFILE27
