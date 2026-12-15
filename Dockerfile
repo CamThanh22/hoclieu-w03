@@ -2850,3 +2850,43 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 ISOLATE48
+
+RUN <<'NAME49'
+set -eu
+php <<'EDIT49'
+<?php
+function change49($file,$a,$b){$s=str_replace($a,$b,file_get_contents($file),$n);if($n!==1)throw new Exception($a);file_put_contents($file,$s);}
+$r='routes/bank44.php';$v='resources/views/bank44.blade.php';
+$fn=<<<'CLEAN49'
+function cleanHolder49(string $name):string{
+ $name=preg_replace('/[\x{200B}-\x{200D}\x{FEFF}\x{2060}]/u','',$name)??'';
+ return trim(preg_replace('/[\p{Z}\s]+/u',' ',$name)??'');
+}
+CLEAN49;
+eval($fn);
+if(cleanHolder49("  NGUYỄN\u{00A0}VĂN\u{200B}   A ")!=='NGUYỄN VĂN A')throw new Exception('Unicode');
+$x="Route::post('/vendor/bank',function(Request \$r){";
+change49($r,$x,$fn."\n".$x."\n".' if(is_string($r->input("holder")))$r->merge(["holder"=>cleanHolder49($r->input("holder"))]);');
+change49($r,"['number.confirmed'=>",<<<'MSG49'
+['holder.regex'=>'Tên chủ tài khoản có ký tự không hợp lệ. Hãy nhập lại họ tên như trên ứng dụng ngân hàng, ví dụ NGUYEN VAN A. Không nhập email hoặc tên đăng nhập.','holder.required'=>'Hãy nhập tên chủ tài khoản.','holder.min'=>'Tên chủ tài khoản cần ít nhất 2 ký tự.','holder.max'=>'Tên chủ tài khoản dài tối đa 80 ký tự.','bin.required'=>'Vui lòng chọn ngân hàng.','number.confirmed'=>
+MSG49);
+foreach(['number','holder'] as $key)change49($v,"value=\"{{ \$d['$key']??'' }}\"","value=\"{{ old('$key',\$d['$key']??'') }}\"");
+change49($v,"@selected((\$d['bin']??'')==(string)\$bin)","@selected(old('bin',\$d['bin']??'')==(string)\$bin)");
+change49($v,'@checked($bank?->enabled)',"@checked(session()->hasOldInput('bin')?old('enable'): (isset(\$preview)?request()->boolean('enable'):\$bank?->enabled))");
+change49($v,'<form action="/vendor/bank"','<form id="bank49" action="/vendor/bank"');
+change49($v,'name="holder"','name="holder" autocomplete="off" minlength="2"');
+change49($v,'</body>',<<<'CLIENT49'
+<script>
+(()=>{const f=document.getElementById('bank49'),h=f.elements.holder;
+h.addEventListener('input',()=>h.setCustomValidity(''));
+f.addEventListener('submit',e=>{if(e.submitter?.name==='disable')return;
+h.value=h.value.replace(/[\u200B-\u200D\uFEFF\u2060]/gu,'').replace(/\s+/gu,' ').trim();
+if(!/^[\p{L}\p{M}0-9 .&'-]{2,80}$/u.test(h.value)){e.preventDefault();h.setCustomValidity('Nhập đúng tên chủ tài khoản như trên ứng dụng ngân hàng, ví dụ NGUYEN VAN A. Không dùng email hoặc tên đăng nhập.');h.reportValidity();}})})();
+</script></body>
+CLIENT49);
+EDIT49
+php -l routes/bank44.php
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+NAME49
