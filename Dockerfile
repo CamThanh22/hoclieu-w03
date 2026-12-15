@@ -2042,3 +2042,105 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check39 || { cat /tmp/check39; exit 1; }; done
 php artisan view:clear
 REMOVE39
+
+
+# Separate read state per account, section and conversation
+RUN <<'BADGES40'
+set -eu
+cat > app/Seen40.php <<'LIB40'
+<?php
+namespace App;
+use Illuminate\Support\Facades\DB;
+class Seen40 {
+ static function stamp($rows,$reply=0){return hash('sha256',json_encode([$rows->pluck('status','id')->sortKeys()->all(),(int)$reply]));}
+ static function state($a){
+  $q=DB::table('shop_orders as s')->join('orders as o','o.id','=','s.order_id')->orderByDesc('s.id');
+  $own=(clone $q)->where('o.account_id',$a->id)->limit(40)->get(['s.id','s.status']);
+  $orders=match($a->role){'vendor'=>$q->where('s.shop_id',$a->shop_id),'admin'=>$q,default=>$q->where('o.account_id',$a->id)};
+  $reply=DB::table('discussion_replies as r')->join('discussions as d','d.id','=','r.discussion_id')->where('d.account_id',$a->id)->where('r.account_id','<>',$a->id)->max('r.id');
+  $in=DB::table('dm25')->where('recipient',$a->id)->groupBy('sender')->selectRaw('sender,MAX(id) as last_msg')->pluck('last_msg','sender');
+  return ['orders'=>self::stamp($orders->get(['s.id','s.status'])),'notifications'=>self::stamp($own,$reply),'messages'=>$in->all()];
+ }
+}
+LIB40
+cat > database/migrations/2026_12_15_000040_seen.php <<'MIG40'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\{Schema,DB};
+return new class extends Migration {
+ public function up():void{
+  if(!Schema::hasTable('seen40'))Schema::create('seen40',function($t){$t->unsignedBigInteger('owner')->primary();$t->text('state');});
+  DB::table('accounts')->where('active',1)->chunkById(100,function($users){foreach($users as $a)DB::table('seen40')->insertOrIgnore(['owner'=>$a->id,'state'=>json_encode(\App\Seen40::state($a))]);});
+ }
+ public function down():void{Schema::dropIfExists('seen40');}
+};
+MIG40
+cat >> routes/accounts.php <<'API40'
+
+Route::match(['GET','POST'],'/unread',function(Request $request){
+ $a=account($request);abort_unless($a && (string)$a->id===(string)$request->header('X-W03-Account'),403);
+ $read=fn()=>json_decode(DB::table('seen40')->where('owner',$a->id)->value('state')??'{}',true);
+ if($request->isMethod('post')){
+  $request->validate(['section'=>'required|in:orders,notifications,messages']);
+  DB::transaction(function()use($request,$a,$read){
+   abort_unless(DB::table('accounts')->where('active',1)->lockForUpdate()->find($a->id),403);
+   $seen=$read();$key=$request->input('section');
+   if($key==='messages'){
+    $m=DB::table('dm25')->where('recipient',$a->id)->find($request->integer('last'),['id','sender']);abort_unless($m,422);
+    $seen['messages'][$m->sender]=max($m->id,$seen['messages'][$m->sender]??0);
+   }else{
+    $stamp=\App\Seen40::state($a)[$key];if($stamp!==$request->input('stamp'))return;
+    $seen[$key]=$stamp;
+   }
+   DB::table('seen40')->updateOrInsert(['owner'=>$a->id],['state'=>json_encode($seen)]);
+  });
+ }
+ $seen=$read();$now=\App\Seen40::state($a);$empty=\App\Seen40::stamp(collect());
+ return response()->json(['orders'=>($seen['orders']??$empty)!==$now['orders'],'notifications'=>($seen['notifications']??$empty)!==$now['notifications'],'messages'=>array_keys(array_filter($now['messages'],fn($id,$peer)=>$id>($seen['messages'][$peer]??0),ARRAY_FILTER_USE_BOTH))])->header('Cache-Control','private, no-store');
+});
+API40
+cat > resources/views/badges40.blade.php <<'UI40'
+@if(account(request()))
+<style>
+.w40mark{position:relative!important;overflow:visible!important}.w40dot{position:absolute!important;display:block!important;box-sizing:content-box!important;top:0;right:-5px;width:8px!important;height:8px!important;min-width:0!important;padding:0!important;border-radius:50%!important;background:#f53850!important;box-shadow:0 0 0 2px var(--surface,#fff);pointer-events:none;z-index:4}.hlRail .w40dot{top:2px;right:2px}.person25 .w40dot,.rail9 .w40dot,#list26 .w40dot{top:calc(50% - 4px);right:8px}
+</style>
+<script src="/badges40.js" defer data-owner="{{ account(request())->id }}" data-csrf="{{ csrf_token() }}"></script>
+@endif
+UI40
+cat > public/badges40.js <<'JS40'
+(()=>{
+ const {owner,csrf}=document.currentScript.dataset;
+ const hdr={'X-W03-Account':owner,Accept:'application/json','X-CSRF-TOKEN':csrf};
+ let seq=0,acked=0,busy=false,prev=0;
+ function visible(){return !document.hidden && (self===top|| (frameElement?.getClientRects().length>0 && parent.document.querySelector('#hlDock')?.dataset.owner===owner))}
+ function mark(el,show){let d=el.querySelector('.w40dot');if(!show){d?.remove();el.classList.remove('w40mark');return}if(d)return;el.classList.add('w40mark');d=document.createElement('i');d.className='w40dot';d.setAttribute('role','img');d.setAttribute('aria-label','Có cập nhật mới');el.append(d)}
+ function draw(data){for(const [selector,on] of [['a[href="/notifications"]',data.notifications],['a[href="/orders"]:not(.hlUpdate)',data.orders],['[data-chat="messages"],a[href="/messages"]',data.messages.length]])document.querySelectorAll(selector).forEach(el=>mark(el,on));
+ document.querySelectorAll('a.person25').forEach(el=>mark(el,data.messages.map(String).includes(new URL(el.href).searchParams.get('to'))));}
+ async function sync(body){if(!visible())return false;let n=++seq;try{let r=await fetch('/unread',{headers:hdr,method:body?'POST':'GET',body:body?new URLSearchParams(body):undefined,cache:'no-store',redirect:'error'});if(!r.ok){if(r.status===403)draw({messages:[]});return false}let data=await r.json();if(n===seq)draw(data);if(body&&self!==top)parent.postMessage('read40',location.origin);return true}catch{return false}}
+ function chat(){let log=document.querySelector('#log25');if(!log||!visible()||busy||!log.isConnected||!log.getClientRects().length||getComputedStyle(log).visibility!=='visible'||log.scrollHeight-log.scrollTop-log.clientHeight>24)return;let last=Number(log.dataset.latest);if(!last||acked>=last)return;busy=true;sync({section:'messages',last}).then(ok=>{if(ok)acked=last;busy=false})}
+ function section(){if(!visible())return;let meta=document.querySelector('[data-read40]');if(meta&&prev!==meta.dataset.stamp){const stamp=meta.dataset.stamp;sync({section:meta.dataset.read40,stamp}).then(ok=>{if(ok)prev=stamp})}else sync()}
+ const log=document.querySelector('#log25');if(log){log.addEventListener('scroll',chat);setInterval(chat,1500);addEventListener('incoming40',chat)}else{section();setInterval(()=>sync(),12000);document.addEventListener('visibilitychange',section);addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='read40')sync()});addEventListener('orders40',section);if(self===top)document.querySelector('[data-chat="messages"]')?.addEventListener('click',()=>document.getElementById('frame-messages')?.contentWindow?.postMessage('check40',location.origin));addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='check40')sync()})}
+})();
+JS40
+php <<'WIRE40'
+<?php
+function put40($file,$from,$to){$s=str_replace($from,$to,file_get_contents($file),$n);if(!$n)throw new Exception('Missing '.$from);file_put_contents($file,$s);}
+$d='resources/views/';
+file_put_contents($d.'hldock.blade.php',"\n@include('badges40')\n",FILE_APPEND);
+put40($d.'social25.blade.php','<script src="/session37.js"',"@include('badges40')\n<script src=\"/session37.js\"");
+put40($d.'account.blade.php','<p id="order-total33">','<p id="order-total33" data-read40="orders" data-stamp="{{ \\App\\Seen40::stamp($orders) }}">');
+put40($d.'hlinbox.blade.php','<h2>Trạng thái đơn hàng</h2>','<h2 data-read40="notifications" data-stamp="{{ \\App\\Seen40::stamp($updates,$responses->max(\'id\')) }}">Trạng thái đơn hàng</h2>');
+put40('public/vendor33.js','inform(result.message);',"window.dispatchEvent(new Event('orders40'));inform(result.message);");
+put40($d.'account.blade.php','/vendor33.js','/vendor33.js?v=40');
+put40('public/session37.js','/dm25.js?v=37','/dm25.js?v=40');
+put40($d.'social25.blade.php','/session37.js','/session37.js?v=40');
+put40('public/dm25.js','if(scroll)log.scrollTop=log.scrollHeight',"if(scroll)log.scrollTop=log.scrollHeight;log.dataset.latest=a.filter(m=>m.sender!=log.dataset.me).at(-1)?.id||0;window.dispatchEvent(new Event('incoming40'))");
+put40('routes/accounts.php',"DB::table('cards25')->where('id',\$id)->delete();","DB::table('seen40')->where('owner',\$id)->delete();DB::table('cards25')->where('id',\$id)->delete();");
+WIRE40
+php -l app/Seen40.php
+php -l routes/accounts.php
+php -l database/migrations/2026_12_15_000040_seen.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check40 || { cat /tmp/check40; exit 1; }; done
+php artisan view:clear
+BADGES40
