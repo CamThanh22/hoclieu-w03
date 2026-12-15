@@ -2144,3 +2144,99 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check40 || { cat /tmp/check40; exit 1; }; done
 php artisan view:clear
 BADGES40
+
+
+# Classroom conversation badges and member names
+RUN <<'ROOM41'
+set -eu
+cat >> routes/accounts.php <<'HELP41'
+
+function names41($ids){
+ return DB::table('accounts as a')->leftJoin('cards25 as c','c.id','=','a.id')->whereIn('a.id',$ids)->get(['a.id','a.username','c.nickname'])->mapWithKeys(fn($a)=>[$a->id=>$a->nickname?:($a->username?:'Người dùng đã xóa')]);
+}
+function unread41($a,$seen){
+ $rooms=DB::table('lessons')->where(function($q)use($a){
+  $q->whereIn('id',DB::table('lesson_bookings')->where('account_id',$a->id)->select('lesson_id'));
+  if($a->role==='teacher')$q->orWhere('account_id',$a->id);
+ })->get(['id','title','account_id'])->keyBy('id');
+ if($rooms->isEmpty())return [];
+ $rows=DB::table('class_lines')->whereIn('lesson_id',$rooms->keys())->where('sender','<>',$a->id)->where(fn($q)=>$q->whereNull('recipient')->orWhere('recipient',$a->id))->selectRaw('lesson_id, CASE WHEN recipient IS NULL THEN 0 ELSE sender END as contact41, MAX(id) as newest')->groupBy('lesson_id','contact41')->orderByDesc('newest')->get();
+ $labels=names41($rows->pluck('contact41')->unique());$out=[];
+ foreach($rows as $r){
+  $id=(int)$r->lesson_id;$peer=(int)$r->contact41;
+  if($r->newest<=($seen['rooms'][$id.':'.$peer]??0))continue;
+  if($peer && $peer!=$rooms[$id]->account_id && !DB::table('lesson_bookings')->where('lesson_id',$id)->where('account_id',$peer)->exists())continue;
+  $out[]=['room'=>$id,'peer'=>$peer,'title'=>($peer?($labels[$peer]??'Thành viên').' · ':'').$rooms[$id]->title];
+ }
+ return $out;
+}
+HELP41
+php <<'PHP41'
+<?php
+function edit41($file,$pairs){$s=file_get_contents($file);foreach($pairs as $old=>$new){$s=str_replace($old,$new,$s,$n);if(!$n)throw new Exception('Missing '.$old);}file_put_contents($file,$s);}
+edit41('routes/accounts.php',[
+'in:orders,notifications,messages'=>'in:orders,notifications,messages,rooms',
+"if(\$key==='messages'){"=> <<<'SEEN41'
+if($key==='rooms'){
+    $room=$request->integer('room');$data=room19($request,$room);$peer=$data['peer'];
+    $q=DB::table('class_lines')->where('lesson_id',$room)->where('sender','<>',$a->id);
+    if($peer)$q->where('sender',$peer)->where('recipient',$a->id);else $q->whereNull('recipient');
+    $m=$q->find($request->integer('last'),['id']);abort_unless($m,422);
+    $k=$room.':'.$peer;$seen['rooms'][$k]=max($m->id,$seen['rooms'][$k]??0);
+   }elseif($key==='messages'){
+SEEN41,
+"['orders'=>(\$seen"=>"['rooms'=>unread41(\$a,\$seen),'orders'=>(\$seen"
+]);
+edit41('routes/rooms19.php',[
+'$data=room19($r,$id);$me='=>' $data=room19($r,$id);abort_unless((string)$r->header(\'X-W03-Account\')===(string)$data[\'account\']->id,409);$me=',
+'$data=room19($r,$id);$d=$r->validate'=>'$data=room19($r,$id);abort_unless((string)$r->header(\'X-W03-Account\')===(string)$data[\'account\']->id,409);$d=$r->validate',
+"return response()->json(compact('lines','contacts'))"=> <<<'NAMES41'
+$names=names41($lines->pluck('sender')->unique());foreach($lines as $line)$line->name=$names[$line->sender]??'Người dùng đã xóa';
+ return response()->json(compact('lines','contacts'))
+NAMES41
+]);
+edit41('resources/views/class19.blade.php',[
+'@foreach($members as $member)'=>"@php(\$names41=names41(\$members))\n@foreach(\$members as \$member)",
+'Bạn · #{{ $member }}'=>'{{ $names41[$member] }} (Bạn)',
+"{{ \$member==\$lesson->account_id?'Giảng viên':'Học viên' }} #{{ \$member }}"=>"{{ \$names41[\$member] }}{{ \$member==\$lesson->account_id?' · Giảng viên':'' }}",
+"(\$peer==\$lesson->account_id?'Giảng viên':'Học viên').' #'.\$peer"=>'$names41[$peer]',
+'/room19.js?v=20'=>'/room19.js?v=41'
+]);
+edit41('public/room19.js',[
+"headers:{Accept:'application/json'}"=>"headers:{Accept:'application/json','X-W03-Account':t.dataset.me}",
+"m.sender==t.dataset.teacher?'Giảng viên':'Học viên #'+m.sender"=>"m.name+(m.sender==t.dataset.teacher?' · Giảng viên':'')",
+'if(go)log.scrollTop=log.scrollHeight;'=>"if(go)log.scrollTop=log.scrollHeight;log.dataset.incoming=data.lines.filter(m=>m.sender!=t.dataset.me).at(-1)?.id||0;window.dispatchEvent(new Event('class41'));",
+'if(!r.ok)throw Error();'=>"if([403,409,401].includes(r.status)){log.replaceChildren();b.disabled=true;throw Error()}if(!r.ok)throw Error();"
+]);
+edit41('resources/views/social25.blade.php',['<h3>Tin nhắn riêng</h3>'=>'<h3>Tin nhắn riêng</h3><div id="rooms41" aria-live="polite"></div>']);
+edit41('resources/views/badges40.blade.php',['/badges40.js'=>'/badges40.js?v=41','</style>'=>'.people19 .w40dot,.room23 .w40dot{right:7px;top:calc(50% - 4px)}#rooms41 a{display:block;position:relative;padding:10px 22px 10px 12px;background:var(--wash,#289dab18);margin-bottom:8px;border-radius:12px;overflow-wrap:anywhere}#rooms41 a:after{content:"";position:absolute;right:9px;top:45%;width:8px;height:8px;border-radius:50%;background:#f53850}</style>']);
+edit41('public/badges40.js',[
+'function draw(data){for'=> <<<'DRAW41'
+function draw(data){
+ const rooms=data.rooms||[];
+ document.querySelectorAll('a[href="/study"],a[href="/study#lop"]').forEach(el=>mark(el,rooms.length));
+ document.querySelectorAll('a.room23,.people19 a[href^="/class/"]').forEach(el=>{const u=new URL(el.href);mark(el,rooms.some(x=>x.room===Number(u.pathname.split('/')[2])&&(el.classList.contains('room23')||x.peer===Number(u.searchParams.get('peer')))))});
+ const holder=document.getElementById('rooms41');if(holder&&holder.dataset.items!==JSON.stringify(rooms)){
+  holder.dataset.items=JSON.stringify(rooms);holder.replaceChildren();for(const x of rooms){const link=document.createElement('a');link.target='_top';link.href='/class/'+x.room+(x.peer?'?peer='+x.peer:'')+'#talk19';link.textContent=(x.peer?'Tin riêng trong lớp · ':'Nhóm lớp · ')+x.title;holder.append(link)}
+ }
+ for
+DRAW41,
+'data.messages.length]]'=>'data.messages.length||rooms.length]]',
+'const log=document.querySelector(\'#log25\');if(log){'=> <<<'READ41'
+const lines=document.getElementById('lines19');if(lines){
+ const room=location.pathname.split('/')[2],peer=new URL(location.href).searchParams.get('peer')||'0';let done=0,sending=false;
+ async function readRoom(){const last=Number(lines.dataset.incoming);if(!visible()||sending||!last||last<=done||lines.scrollHeight-lines.clientHeight-lines.scrollTop>28)return;
+ const box=lines.getBoundingClientRect();if(box.bottom<50||box.bottom>innerHeight+15||box.top>=innerHeight)return;
+ sending=true;if(await sync({section:'rooms',room,peer,last}))done=last;sending=false}
+ addEventListener('class41',readRoom);lines.addEventListener('scroll',readRoom);setInterval(readRoom,1500);
+}
+const log=document.querySelector('#log25');if(log){
+READ41
+]);
+PHP41
+php -l routes/rooms19.php
+php -l routes/accounts.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check41 || { cat /tmp/check41; exit 1; }; done
+php artisan view:clear
+ROOM41
