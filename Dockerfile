@@ -1654,3 +1654,67 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
 php artisan view:clear
 CART32
+
+
+# Keep vendor updates on the orders screen and reject stale submissions
+RUN <<'VENDOR33'
+set -eu
+php <<'PHP33'
+<?php
+$f='routes/accounts.php';$s=file_get_contents($f);
+$a=strpos($s,"Route::post('/vendor/orders/{id}'");
+$b=strpos($s,'    if ($next)',$a);
+$c=strpos($s,"\n});",$b);
+if($a===false||$b===false||$c===false)throw new Exception('Missing order action');
+$action=<<<'ACTION'
+    $changed = $next && $request->input('expected') === $order->status &&
+        DB::table('shop_orders')->where('shop_id',$vendor->shop_id)->where('id',$id)
+            ->where('status',$order->status)->update(['status'=>$next]);
+    $message = $changed ? "Đã cập nhật đơn #$id." : "Đơn #$id đã thay đổi. Hãy kiểm tra trạng thái mới.";
+    if ($request->expectsJson()) return response()->json(['message'=>$message,'changed'=>$changed]);
+    return redirect('/orders#order-'.$id)->with('notice',$message);
+ACTION;
+file_put_contents($f,substr($s,0,$b).$action.substr($s,$c));
+$f='resources/views/account.blade.php';$s=file_get_contents($f);
+foreach([
+'<div class="line"><span>#{{ $order->id }}'=>'<div class="line" id="order-{{ $order->id }}" style="scroll-margin-top:100px"><span>#{{ $order->id }}',
+'<p>{{ $orders->count() }} đơn con'=>'<p id="order-total33">{{ $orders->count() }} đơn con',
+'action="/vendor/orders/{{ $order->id }}">'=>'data-confirm33 action="/vendor/orders/{{ $order->id }}"><input type="hidden" name="expected" value="{{ $order->status }}">',
+'</body>'=>'<script src="/vendor33.js" defer></script></body>'
+] as $old=>$new){$s=str_replace($old,$new,$s,$n);if(!$n)throw new Exception('Missing '.$old);}
+file_put_contents($f,$s);
+PHP33
+cat > public/vendor33.js <<'JS33'
+(()=>{
+let busy=false,timer;
+function inform(text){
+ let note=document.getElementById('order-note33');
+ if(!note){note=document.createElement('div');note.id='order-note33';note.setAttribute('role','status');note.style.cssText='position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:12px 18px;z-index:99999;background:#10354b;color:white;border:1px solid #74e6da;border-radius:14px;max-width:90vw;width:max-content;pointer-events:none';document.body.append(note)}
+ note.textContent=text;clearTimeout(timer);timer=setTimeout(()=>note.remove(),4500);
+}
+document.addEventListener('submit',async event=>{
+ const form=event.target;if(!form.matches('form[data-confirm33]'))return;
+ event.preventDefault();if(busy)return;
+ const row=form.closest('.line'),button=form.querySelector('button');
+ busy=true;button.disabled=true;let result;
+ try{
+  const res=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{Accept:'application/json'},redirect:'error'});
+  if(!res.ok)throw Error();result=await res.json();
+  const page=await fetch('/orders',{cache:'no-store',redirect:'error'});if(!page.ok)throw Error();
+  const doc=new DOMParser().parseFromString(await page.text(),'text/html');
+  const fresh=doc.getElementById(row.id);if(!fresh)throw Error();
+  const top=row.getBoundingClientRect().top;
+  row.replaceWith(fresh);
+  const total=doc.getElementById('order-total33');if(total)document.getElementById('order-total33')?.replaceWith(total);
+  window.scrollBy({top:fresh.getBoundingClientRect().top-top,behavior:'instant'});
+  inform(result.message);
+ }catch(err){inform((result?.message||'Chưa xác minh được kết quả.')+' Tải lại trang để kiểm tra trước khi thử lại.');}
+ finally{setTimeout(()=>{busy=false;button.disabled=false},650)}
+});
+})();
+JS33
+php -l routes/accounts.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
+php artisan view:clear
+VENDOR33
