@@ -2240,3 +2240,59 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check41 || { cat /tmp/check41; exit 1; }; done
 php artisan view:clear
 ROOM41
+
+
+# Use the same profile identity for discussion authors and replies.
+RUN <<'FEED42'
+set -eu
+cat >> routes/social25.php <<'API42'
+
+function authors42($ids){
+ return DB::table('accounts as a')->leftJoin('cards25 as c','a.id','=','c.id')->whereIn('a.id',collect($ids)->filter()->unique()->values())->where('a.active',true)->select(['a.id','a.username','c.nickname'])->selectRaw('CASE WHEN c.photo IS NULL THEN 0 ELSE 1 END as has_photo')->get()->keyBy('id');
+}
+function label42($authors,$id){
+ $u=$authors->get($id);return !$id?'Ẩn danh':($u?->nickname?:($u?->username?:'Tài khoản không hoạt động'));
+}
+Route::get('/author-photo/{id}',function(Request $r,int $id){
+ member25($r);
+ $photo=DB::table('accounts as a')->join('cards25 as c','c.id','=','a.id')->where('a.active',1)->where('a.id',$id)->value('c.photo');
+ abort_unless($photo && preg_match('~^data:(image/(?:jpeg|png|webp));base64,~',$photo,$m),404);
+ $bytes=base64_decode(substr($photo,strlen($m[0])),true);abort_if($bytes===false,404);
+ return response($bytes,200,['Content-Type'=>$m[1],'X-Content-Type-Options'=>'nosniff','Cache-Control'=>'private, no-store']);
+})->whereNumber('id');
+API42
+cat > resources/views/author42.blade.php <<'FACE42'
+<span class="avatar" aria-hidden="true" style="position:relative;overflow:hidden">{{ mb_strtoupper(mb_substr(label42($authors42,$uid42),0,1)) }}
+@if($account && $authors42->get($uid42)?->has_photo)
+<img src="/author-photo/{{ $uid42 }}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%" onerror="this.remove()">
+@endif
+</span>
+FACE42
+cat > resources/views/byline42.blade.php <<'BY42'
+<strong>@if($account && $authors42->has($uid42))<a style="color:inherit;text-decoration:none" href="/member/{{ $uid42 }}" target="_top">{{ label42($authors42,$uid42) }}</a>@else{{ label42($authors42,$uid42) }}@endif</strong>
+BY42
+php <<'PHP42'
+<?php
+$d='resources/views/';$f=$d.'feed.blade.php';$s=file_get_contents($f);
+function sub42(&$s,$a,$b){$s=str_replace($a,$b,$s,$n);if(!$n)throw new Exception('Missing '.$a);}
+sub42($s,'<section id="thaoluan">',<<<'LOAD42'
+@php
+$authors42=authors42($posts->pluck('account_id')->concat($replies->flatten(1)->pluck('account_id'))->push($account?->id));
+@endphp
+<section id="thaoluan">
+LOAD42);
+sub42($s,'<span class="avatar" aria-hidden="true">{{ $account?\'T\':\'?\' }}</span>',"@include('author42',['uid42'=>\$account?->id])");
+sub42($s,'<span class="avatar" aria-hidden="true">{{ $post->account_id?\'T\':\'?\' }}</span>',"@include('author42',['uid42'=>\$post->account_id])");
+sub42($s,"<strong>{{ \$post->account_id?'Thành viên #'.\$post->account_id:'Ẩn danh' }}</strong>","@include('byline42',['uid42'=>\$post->account_id])");
+sub42($s,'<span class="avatar" aria-hidden="true">T</span>',"@include('author42',['uid42'=>\$reply->account_id])");
+sub42($s,'<strong>Thành viên #{{ $reply->account_id }}</strong>',"@include('byline42',['uid42'=>\$reply->account_id])");
+file_put_contents($f,$s);
+$f=$d.'hlinbox.blade.php';$s=file_get_contents($f);
+sub42($s,'@forelse($responses as $r)',"@php(\$replyNames42=authors42(\$responses->pluck('account_id')))\n@forelse(\$responses as \$r)");
+sub42($s,'Thành viên #{{ $r->account_id }}','{{ label42($replyNames42,$r->account_id) }}');file_put_contents($f,$s);
+PHP42
+php -l routes/social25.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check42 || { cat /tmp/check42; exit 1; }; done
+php artisan view:clear
+FEED42
