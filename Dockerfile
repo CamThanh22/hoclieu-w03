@@ -2801,3 +2801,52 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 WORK47
+
+RUN <<'ISOLATE48'
+set -eu
+cat >> routes/social25.php <<'MAIL48'
+
+function mailReady48(){return config('mail.default')==='smtp'&&config('mail.mailers.smtp.host')&&config('mail.from.address')&&env('W03_RECOVERY_MAIL',false);}
+Route::post('/recover/email',function(Request $r){
+ abort_unless(mailReady48(),503);$email=$r->validate(['email'=>'required|email|max:190'])['email'];
+ $a=DB::table('accounts')->where('active',1)->where('email',$email)->first();
+ if($a&&\Illuminate\Support\Facades\Cache::add('mail48:wait:'.$a->id,1,90)){
+ $code=bin2hex(random_bytes(16));$key='mail48:'.$a->id;
+ try{\Illuminate\Support\Facades\Cache::put($key,hash_hmac('sha256',$code,$a->password),600);
+ \Illuminate\Support\Facades\Mail::raw("Mã khôi phục Học Liệu của bạn là $code. Mã có hiệu lực 10 phút. Không chia sẻ mã. Nếu không yêu cầu, hãy bỏ qua email này.",fn($m)=>$m->to($a->email)->subject('Khôi phục tài khoản Học Liệu'));
+ }catch(\Throwable $e){\Illuminate\Support\Facades\Cache::forget($key);logger()->warning('W03 recovery mail unavailable');}}
+ return redirect('/recover')->with('mail48','Nếu địa chỉ hợp lệ, hãy kiểm tra email và nhập mã trong 10 phút.');
+})->middleware('throttle:3,1');
+MAIL48
+php <<'EDIT48'
+<?php
+function set48($f,$a,$b){$s=str_replace($a,$b,file_get_contents($f),$n);if(!$n)throw new Exception('Missing '.$a);file_put_contents($f,$s);}
+set48('routes/social25.php',<<<'OLD48'
+if(!$c?->recovery||!hash_equals($c->recovery,hash('sha256',strtolower(trim($r->code)))))return false;
+OLD48,<<<'NEW48'
+$code=strtolower(trim($r->code));$key='mail48:'.$a->id;
+$saved=$c?->recovery&&hash_equals($c->recovery,hash('sha256',$code));
+if(!$saved&&(!mailReady48()||!hash_equals((string)\Illuminate\Support\Facades\Cache::get($key,''),hash_hmac('sha256',$code,$a->password))))return false;
+\Illuminate\Support\Facades\Cache::forget($key);
+NEW48);
+set48('routes/social25.php',"DB::table('cards25')->where('id',\$a->id)->update(['epoch'=>\$c->epoch+1,'recovery'=>null]);", "DB::table('cards25')->updateOrInsert(['id'=>\$a->id],['epoch'=>(\$c?->epoch??0)+1,'recovery'=>null]);");
+set48('resources/views/social25.blade.php','<h2>Quên mật khẩu?</h2>',<<<'FORM48'
+<h2>Quên mật khẩu?</h2>
+@if(mailReady48())
+<form method="post" action="/recover/email">@csrf<label>Email đã đăng ký<input type="email" name="email" maxlength="190" required></label><button>Gửi mã qua email</button></form>
+@if(session('mail48'))<p role="status">{{ session('mail48') }}</p>@endif
+<p>Nhập mã trong email hoặc mã khôi phục đã lưu.</p>
+@endif
+FORM48);
+foreach(glob('routes/*.php') as $f){
+ $i=0;$text=preg_replace_callback("~'throttle:([0-9]+),1'~",function($m)use(&$i,$f){
+ $key='limit48_'.basename($f,'.php').'_'.(++$i);
+ return "'throttle:".$m[1].",1,".$key.":'";
+ },file_get_contents($f));file_put_contents($f,$text);
+}
+EDIT48
+for f in routes/*.php;do php -l "$f";done
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+ISOLATE48
