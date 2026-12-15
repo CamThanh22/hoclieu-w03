@@ -3506,3 +3506,74 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 LEGACY57
+
+RUN <<'DIAG59'
+set -eu
+cat > database/migrations/2026_12_20_000059_webhook.php <<'M59'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up():void{if(!Schema::hasTable('webhook59'))Schema::create('webhook59',function($t){$t->unsignedBigInteger('shop')->primary();$t->string('result',32);$t->timestamp('seen');});}
+ public function down():void{Schema::dropIfExists('webhook59');}
+};
+M59
+php <<'E59'
+<?php
+$f='routes/bank44.php';$s=file_get_contents($f);
+$i=strpos($s,"Route::post('/sepay/credit/{shop}'");$end="->middleware('throttle:90,1');";$j=$i===false?false:strpos($s,$end,$i);
+if($i===false||$j===false)throw new Exception('Webhook route missing');
+$j+=strlen($end);
+$route=<<<'R59'
+function event59($shop,$result){
+ DB::table('webhook59')->upsert([['shop'=>$shop,'result'=>$result,'seen'=>now()]],['shop'],['result','seen']);
+}
+Route::post('/sepay/credit/{shop}',function(Request $r,int $shop){
+ $bank=DB::table('bank44')->where('shop',$shop)->first();
+ $auth=(string)$r->header('Authorization','');
+ abort_unless($bank && $bank->hook && preg_match('/^Apikey\s+([A-Za-z0-9._-]+)$/iD',$auth,$key) && hash_equals($bank->hook,hash('sha256',$key[1])),403);
+ $ack=fn()=>response()->json(['success'=>true],201);
+ $skip=function($reason)use($shop,$ack){event59($shop,$reason);return $ack();};
+ $invalid=function($reason)use($shop){event59($shop,$reason);return response()->json(['success'=>false],422);};
+ if($r->input('transferType')!=='in')return $skip('not_incoming');
+ $content=$r->input('content');
+ if(!is_string($content)||!preg_match('/(?<![A-Z0-9])W03[A-F0-9]{12}(?![A-Z0-9])/',strtoupper($content),$m))return $skip('missing_code');
+ $bill=DB::table('transfer44')->where('shop',$shop)->where('code',$m[0])->first();
+ if(!$bill)return $skip('unknown_code');
+ $dest=vault44()->decrypt($bill->details);
+ if(!is_scalar($r->input('accountNumber'))||(string)$r->input('accountNumber')!==$dest['number'])return $invalid('wrong_account');
+ if(!is_scalar($r->input('transferAmount'))||(string)$r->input('transferAmount')!==(string)$bill->amount)return $invalid('wrong_amount');
+ if(!is_scalar($r->input('id'))||!preg_match('/^[1-9][0-9]{0,19}$/D',(string)$r->input('id')))return $invalid('invalid_id');
+ if($bill->confirmed)return $skip('already_paid');
+ $ext='sepay:'.$shop.':'.$r->input('id');
+ if(DB::table('transfer44')->where('external',$ext)->exists())return $invalid('duplicate_id');
+ try{
+  DB::transaction(fn()=>receive44($bill->sub,$shop,'sepay',$ext));
+  event59($shop,'confirmed');
+ }catch(\Throwable $e){
+  event59($shop,'processing_error');
+  return response()->json(['success'=>false],503);
+ }
+ return $ack();
+})->whereNumber('shop')->withoutMiddleware([Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->middleware('throttle:90,1');
+R59;
+$s=substr($s,0,$i).$route.substr($s,$j);file_put_contents($f,$s);
+$f='resources/views/bank44.blade.php';$s=file_get_contents($f);
+$ui=<<<'V59'
+@php
+$event59=DB::table('webhook59')->where('shop',$shop->id)->first();
+$labels59=['not_incoming'=>'Sự kiện không phải tiền vào','missing_code'=>'Nội dung thiếu mã W03','unknown_code'=>'Không tìm thấy mã đơn của gian hàng','wrong_account'=>'Tài khoản nhận không khớp','wrong_amount'=>'Số tiền không khớp','invalid_id'=>'Thiếu ID giao dịch hợp lệ','duplicate_id'=>'ID giao dịch đã được sử dụng','already_paid'=>'Đơn đã được xác nhận trước đó','confirmed'=>'Đã tự động xác nhận','processing_error'=>'Lỗi xử lý, cần kiểm tra lại'];
+@endphp
+<section class="panel" style="margin:16px 0"><h2>Chẩn đoán SePay</h2>
+@if($event59)<p>Webhook đã xác thực gần nhất · {{ \Carbon\Carbon::parse($event59->seen)->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }}</p><p role="status">{{ $labels59[$event59->result]??'Chưa rõ kết quả' }}</p>
+@else<p>Chưa ghi nhận webhook có khóa hợp lệ kể từ khi bật chẩn đoán.</p>@endif
+<p>Kiểm tra Lịch sử gửi trên SePay, URL, tài khoản nhận và API Key. Nếu đã chuyển tiền, đối chiếu giao dịch và mã đơn trước khi xác nhận thủ công. Không chuyển lại.</p></section>
+V59;
+$s=str_replace('</body>',$ui.'</body>',$s,$n);if($n!==1)throw new Exception('Bank view missing');file_put_contents($f,$s);
+E59
+php -l routes/bank44.php
+php -l database/migrations/2026_12_20_000059_webhook.php
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+DIAG59
