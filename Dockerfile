@@ -1921,7 +1921,7 @@ function name38($id){static $names=[];return $names[$id]??=DB::table('accounts')
 HELP38,FILE_APPEND);
 replace38($r,[
 '$id=DB::transaction(function()use($data){'=>'$data[\'username\']=username38($request);' . "\n    " . '$id=DB::transaction(function()use($data){',
-"'shop_id'=>\$shop,"=>"'shop_id'=>\$shop,'username'=>\$data['username'],",
+"DB::table('accounts')->insertGetId(['shop_id'=>\$shop,"=>"DB::table('accounts')->insertGetId(['shop_id'=>\$shop,'username'=>\$data['username'],",
 "'email'=>'required|email','password'=>'required|string|max:72'"=>"'email'=>'required|string|max:190','password'=>'required|string|max:72'",
 "->where('email', \$data['email'])->where('active', true)"=> <<<'LOGIN38'
 ->where(str_contains($data['email'],'@')?'email':'username',str_contains($data['email'],'@')?$data['email']:strtolower($data['email']))->where('active', true)
@@ -3293,3 +3293,18 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 SIGN53
+
+RUN <<'REG54'
+set -eu
+php <<'CHECK54'
+<?php
+$src=file_get_contents('routes/accounts.php');
+$fee=<<<'FEE'
+DB::table('shipping_rates')->insert(['shop_id'=>$shop,'region'=>$region,'fee'=>$fee]);
+FEE;
+$user=<<<'ACCT'
+DB::table('accounts')->insertGetId(['shop_id'=>$shop,'username'=>$data['username'],
+ACCT;
+if(substr_count($src,$user)!==1||!str_contains($src,$fee))throw new Exception('Check account and rate columns in vendor signup');
+CHECK54
+REG54
