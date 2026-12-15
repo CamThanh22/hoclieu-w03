@@ -1756,6 +1756,7 @@ swap35($s,'<p>Chưa tìm thấy thành viên.</p>', '<p>{{ $directory?\'Không t
 swap35($s,'Riêng tư · 100 tin gần nhất','Bạn đang dùng tài khoản #{{ $me }} · 100 tin gần nhất');
 swap35($s,'src="/dm25.js"','src="/dm25.js?v=35"');
 swap35($s,'</main></body>', <<<'FOOT35'
+
 @if(in_array($mode,['list','chat']))
 <script src="/session35.js" data-owner="{{ $me }}"></script>
 @endif
@@ -1788,6 +1789,6 @@ cat > public/session35.js <<'SESSION35'
 SESSION35
 php -l routes/social25.php
 php artisan view:cache
-for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
+for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check35 || { cat /tmp/check35; exit 1; }; done
 php artisan view:clear
 INBOX35
