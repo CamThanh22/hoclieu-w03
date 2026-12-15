@@ -3578,3 +3578,35 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 DIAG59
+
+RUN <<'AUTH61'
+set -eu
+cat > /etc/apache2/conf-available/w03-authorization.conf <<'AP61'
+SetEnvIfNoCase Authorization "^(.+)$" HTTP_AUTHORIZATION=$1
+<Directory /var/www/html/public>
+    CGIPassAuth On
+</Directory>
+AP61
+a2enmod setenvif
+a2enconf w03-authorization
+apache2ctl configtest
+php <<'E61'
+<?php
+$f='public/.htaccess';$s=file_get_contents($f);
+$rules=<<<'RULES'
+RewriteEngine On
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RULES;
+$s=str_replace('RewriteEngine On',$rules,$s,$n);if($n!==1)throw new Exception('Apache rewrite anchor');file_put_contents($f,$s);
+$f='routes/bank44.php';$s=file_get_contents($f);
+$i=strpos($s,' abort_unless($bank && $bank->hook && preg_match(');
+if($i===false||($j=strpos($s,"\n",$i))===false)throw new Exception('Webhook auth anchor');
+$auth=<<<'AUTH'
+ if(trim($auth)==='')return response()->json(['success'=>false,'reason'=>'missing_authorization'],403);
+ if(!$bank || !$bank->hook || !preg_match('/^Apikey\s+([A-Za-z0-9._-]+)$/iD',$auth,$key) || !hash_equals($bank->hook,hash('sha256',$key[1])))return response()->json(['success'=>false,'reason'=>'invalid_credentials'],403);
+AUTH;
+$s=substr($s,0,$i).$auth.substr($s,$j);file_put_contents($f,$s);
+E61
+php -l routes/bank44.php
+AUTH61
