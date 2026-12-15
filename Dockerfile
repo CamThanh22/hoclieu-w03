@@ -2663,3 +2663,141 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
 php artisan view:clear
 SAFE46
+
+RUN <<'WORK47'
+set -eu
+cat > database/migrations/2026_12_18_000047_support.php <<'M47'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ function up():void{
+ if(!Schema::hasTable('flags47'))Schema::create('flags47',function($t){$t->unsignedBigInteger('owner');$t->string('kind',12);$t->unsignedBigInteger('target');$t->primary(['owner','kind','target']);});
+ if(!Schema::hasTable('cases47'))Schema::create('cases47',function($t){$t->id();$t->unsignedBigInteger('owner')->index();$t->unsignedBigInteger('sub')->nullable()->unique();$t->unsignedBigInteger('shop')->nullable()->index();$t->string('state');$t->text('reason');$t->timestamps();});
+ if(!Schema::hasTable('actions47'))Schema::create('actions47',function($t){$t->id();$t->unsignedBigInteger('actor');$t->unsignedBigInteger('ticket')->index();$t->string('event');$t->text('note')->nullable();$t->dateTime('created_at');});
+ }
+};
+M47
+cat > routes/support47.php <<'R47'
+<?php
+use Illuminate\Support\Facades\{DB,Route};
+use Illuminate\Http\Request;
+function flag47($owner,$kind,$target){return compact('owner','kind','target');}
+function allow47($me,$peer){if($peer&&DB::table('flags47')->where(flag47($me,'person',$peer))->orWhere(fn($q)=>$q->where(flag47($peer,'person',$me)))->exists())throw \Illuminate\Validation\ValidationException::withMessages(['body'=>'Cuộc trò chuyện đã bị chặn.']);}
+function redact47($rows,$owner,$kind){$ids=DB::table('flags47')->where(compact('owner','kind'))->whereIn('target',$rows->pluck('id'))->pluck('target')->flip();foreach($rows as $m)if($ids->has($m->id)){$m->body='Tin nhắn đã ẩn';$m->hidden=true;}return $rows;}
+Route::post('/chat-tools/{kind}/{id}',function(Request $r,string $kind,int $id){
+ $me=member25($r);abort_unless((string)$me===$r->header('X-W03-Account'),409);
+ $op=$r->validate(['op'=>'required|in:hide,recall,block,unblock'])['op'];$flag=flag47($me,$kind,$id);
+ if($kind==='person'){
+ abort_unless($me!=$id&&DB::table('accounts')->where('id',$id)->exists()&&in_array($op,['block','unblock']),422);
+ if($op==='block')DB::table('flags47')->insertOrIgnore($flag);else DB::table('flags47')->where($flag)->delete();return response()->noContent();}
+ $table=match($kind){'dm'=>'dm25','room'=>'class_lines',default=>abort(404)};
+ $m=DB::table($table)->find($id);abort_unless($m,404);
+ if($kind==='room')room19($r,$m->lesson_id);
+ abort_unless($m->sender==$me||$m->recipient==$me||($kind==='room'&&!$m->recipient),403);
+ if($op==='recall'){abort_unless($m->sender==$me,403);DB::table($table)->where('id',$id)->where('sender',$me)->update(['body'=>'Tin nhắn đã thu hồi']);}
+ elseif($op==='hide')DB::table('flags47')->insertOrIgnore($flag);else abort(422);
+ return response()->noContent();
+})->middleware('throttle:40,1');
+function cases47($u){$q=DB::table('cases47');if($u->role!=='admin')$q->where(function($q)use($u){$q->where('owner',$u->id);if($u->role==='vendor'&&$u->shop_id)$q->orWhere('shop',$u->shop_id);});return $q;}
+function labels47(){return ['open'=>'Đang tiếp nhận','approve'=>'Đồng ý trả hàng','returned'=>'Shop đã nhận lại hàng','sent'=>'Shop báo đã hoàn tiền','received'=>'Người mua đã nhận tiền','reject'=>'Từ chối','appeal'=>'Chờ quản trị xử lý','resolved'=>'Đã xử lý'];}
+function choices47($u,$c){
+ if($c->owner==$u->id)return match($c->state){'sent'=>['received','appeal'],'reject','approve','returned'=>['appeal'],default=>[]};
+ if($u->role==='admin')return match($c->state){'open'=>$c->sub?['approve','reject']:['resolved','reject'],'appeal'=>['resolved'],default=>[]};
+ if($u->role==='vendor'&&$u->shop_id&&$u->shop_id==$c->shop)return match($c->state){'open'=>['approve','reject'],'approve'=>['returned'],'returned'=>['sent'],default=>[]};return [];
+}
+function log47($u,$id,$event,$note=null){DB::table('actions47')->insert(['actor'=>$u->id,'ticket'=>$id,'event'=>$event,'note'=>$note,'created_at'=>now()]);}
+Route::get('/support',function(Request $r){$u=account($r);abort_unless($u,403);$cases=cases47($u)->latest('updated_at')->paginate(20);$logs=DB::table('actions47')->whereIn('ticket',$cases->pluck('id'))->orderBy('id')->get()->groupBy('ticket');return response()->view('support47',compact('u','cases','logs'))->header('Cache-Control','private, no-store');});
+Route::post('/support',function(Request $r){$u=account($r);abort_unless($u,403);$d=$r->validate(['reason'=>'required|string|min:8|max:1500','sub'=>'nullable|integer|min:1']);
+ DB::transaction(function()use($u,$d){$s=null;if(!empty($d['sub'])){
+ $s=DB::table('shop_orders as s')->join('orders as o','o.id','=','s.order_id')->where('o.account_id',$u->id)->where('s.status','delivered')->where('s.id',$d['sub'])->lockForUpdate()->first(['s.id','s.shop_id']);abort_unless($s&&$u->role==='buyer',403);
+ if(DB::table('cases47')->where('sub',$s->id)->exists())throw \Illuminate\Validation\ValidationException::withMessages(['sub'=>'Đã có yêu cầu cho đơn này. Xem mục Hỗ trợ.']);}
+ $id=DB::table('cases47')->insertGetId(['owner'=>$u->id,'sub'=>$s?->id,'shop'=>$s?->shop_id,'state'=>'open','reason'=>$d['reason'],'created_at'=>now(),'updated_at'=>now()]);log47($u,$id,'open');});return redirect('/support');})->middleware('throttle:6,1');
+Route::post('/support/{id}',function(Request $r,int $id){$u=account($r);abort_unless($u,403);$d=$r->validate(['action'=>'required|string','note'=>'required|string|min:4|max:800','expected'=>'required|string']);
+ DB::transaction(function()use($u,$id,$d){$c=cases47($u)->where('id',$id)->lockForUpdate()->first();abort_unless($c,403);if($c->state!==$d['expected']||!in_array($d['action'],choices47($u,$c),true))throw \Illuminate\Validation\ValidationException::withMessages(['action'=>'Trạng thái đã thay đổi. Hãy kiểm tra lại.']);DB::table('cases47')->where('id',$id)->update(['state'=>$d['action'],'updated_at'=>now()]);log47($u,$id,$d['action'],$d['note']);});return redirect('/support');})->middleware('throttle:15,1');
+R47
+printf "\nrequire __DIR__.'/support47.php';\n" >> routes/web.php
+cat > resources/views/support47.blade.php <<'V47'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hỗ trợ · Học Liệu</title><link rel="stylesheet" href="/style.css"><style>main{max-width:850px;margin:auto;padding:18px;overflow-wrap:anywhere}form{display:grid;gap:12px}textarea{width:100%;min-height:80px}article{margin:16px 0}nav{display:flex;gap:16px;flex-wrap:wrap}</style></head><body><main>
+<nav><a href="/">Học Liệu</a><a href="/orders">Đơn hàng</a><a href="/account">Tài khoản</a></nav><h1>Hỗ trợ và khiếu nại</h1>
+@if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+<details class="panel"><summary>Gửi báo cáo vi phạm hoặc khiếu nại</summary><form method="post" action="/support">@csrf<textarea name="reason" required minlength="8" maxlength="1500" placeholder="Nêu sự việc, tên tài khoản và liên kết liên quan. Không gửi mật khẩu hoặc thông tin ngân hàng."></textarea><button>Gửi quản trị viên</button></form></details>
+<p>Yêu cầu trả hàng được tạo tại Đơn hàng. Chỉ xác nhận hoàn tiền sau khi kiểm tra giao dịch. Website không tự chuyển tiền.</p>
+@forelse($cases as $c)
+<article class="panel"><h3>{{ $c->sub?'Trả hàng · Đơn con #'.$c->sub:'Báo cáo #'.$c->id }} · {{ labels47()[$c->state] }}</h3><p>{{ $c->reason }}</p>
+@foreach($logs->get($c->id,[]) as $l)
+<p><small>{{ \Carbon\Carbon::parse($l->created_at)->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }} · {{ name46($l->actor) }}</small><br>{{ labels47()[$l->event] }} {{ $l->note }}</p>
+@endforeach
+@if(choices47($u,$c))
+<form action="/support/{{ $c->id }}" method="post" onsubmit="return confirm('Xác nhận thay đổi trạng thái yêu cầu?')">@csrf<input type="hidden" name="expected" value="{{ $c->state }}"><select name="action" required><option value="">Chọn thao tác</option>@foreach(choices47($u,$c) as $op)<option value="{{ $op }}">{{ labels47()[$op] }}</option>@endforeach</select><textarea name="note" required minlength="4" maxlength="800" placeholder="Ghi chú cho các bên"></textarea><button>Cập nhật</button></form>
+@endif
+</article>
+@empty<p>Chưa có yêu cầu.</p>@endforelse
+<nav>@if($cases->previousPageUrl())<a href="{{ $cases->previousPageUrl() }}">Trước</a>@endif @if($cases->nextPageUrl())<a href="{{ $cases->nextPageUrl() }}">Tiếp</a>@endif</nav></main></body></html>
+V47
+cat > /tmp/tools47.js <<'JS47'
+let stamp47='';
+function tool47(host,kind,id,op,title){const el=document.createElement('button');el.type='button';el.textContent=title;el.style.cssText='font-size:12px;padding:4px 7px;min-height:28px;margin:4px 4px 0 0;background:transparent;color:inherit;border:1px solid currentColor';host.append(el);el.onclick=async()=>{if(!confirm(title+'?'))return;el.disabled=true;try{const res=await fetch('/chat-tools/'+kind+'/'+id,{method:'POST',headers:{Accept:'application/json','X-W03-Account':kind==='room'?t.dataset.me:log.dataset.me,'X-CSRF-TOKEN':f.querySelector('[name="_token"]').value},body:new URLSearchParams({op})});if(res.status!==204)throw Error();if(kind==='person')location.reload();else await load()}catch{alert('Chưa cập nhật được. Hãy kiểm tra phiên đăng nhập.')}finally{el.disabled=false}}}
+function actions47(node,m,kind,me){if(m.hidden)return;const host=document.createElement('footer');host.style.cssText='background:transparent;padding:0;margin:0;color:inherit';node.append(host);tool47(host,kind,m.id,'hide','Xóa phía tôi');if(m.sender==me&&m.body!=='Tin nhắn đã thu hồi')tool47(host,kind,m.id,'recall','Thu hồi')}
+JS47
+php <<'E47'
+<?php
+function fix47($file,$a,$b){$s=str_replace($a,$b,file_get_contents($file),$n);if(!$n)throw new Exception('Missing '.$file.' '.$a);file_put_contents($file,$s);}
+$d='resources/views/';$a=$d.'account.blade.php';$s='routes/social25.php';$r='routes/rooms19.php';$js='public/dm25.js';$room='public/room19.js';
+fix47($a,'<h2>Đơn theo gian hàng</h2>',<<<'STATS'
+<h2>Đơn theo gian hàng</h2><p><a href="/support">Hỗ trợ · Khiếu nại và trả hàng</a></p>
+@if(in_array($account->role,['admin','vendor']))
+<details><summary>Giá trị hàng đã giao theo ngày đặt (giờ Việt Nam)</summary>
+<?php $dates47=DB::table('orders')->whereIn('id',$orders->pluck('order_id'))->pluck('created_at','id');$refund47=DB::table('cases47')->where('state','received')->whereIn('sub',$orders->pluck('id'))->pluck('sub'); ?>
+@forelse($orders->where('status','delivered')->whereNotIn('id',$refund47)->groupBy(fn($x)=>\Carbon\Carbon::parse($dates47[$x->order_id])->timezone('Asia/Ho_Chi_Minh')->format('Y-m-d'))->sortKeysDesc() as $day=>$list)
+<p>{{ $day }} · {{ $list->count() }} đơn · {{ number_format($list->sum(fn($x)=>$x->subtotal-$x->discount),0,',','.') }} ₫</p>
+@empty<p>Chưa có đơn đã giao.</p>@endforelse
+<small>Không gồm phí giao và đơn người mua đã xác nhận nhận lại tiền.</small></details>
+@endif
+STATS);
+fix47($a,'<div class="line" id="order-',<<<'RET'
+@if($account->role==='buyer' && $order->status==='delivered')
+@if(DB::table('cases47')->where('sub',$order->id)->exists())
+<a href="/support">Theo dõi trả hàng</a>
+@else
+<details><summary>Yêu cầu trả hàng và hoàn tiền</summary><form method="post" action="/support">@csrf<input name="sub" type="hidden" value="{{ $order->id }}"><textarea name="reason" required minlength="8" maxlength="1500" placeholder="Mô tả lý do trả hàng"></textarea><button>Gửi yêu cầu</button></form></details>
+@endif
+@endif
+<div class="line" id="order-
+RET);
+fix47($d.'hlinbox.blade.php','<h2>Hoạt động của bạn</h2>','<h2>Hoạt động của bạn</h2><p><a href="/support">Hỗ trợ, báo cáo vi phạm và trả hàng</a></p>');
+fix47($s,"DB::table('dm25')->insert(",'allow47($me,$id);'."DB::table('dm25')->insert(");
+fix47($s,'response()->json($rows)','response()->json(redact47($rows,$me,"dm"))');
+fix47($r,"DB::table('class_lines')->insert(",'allow47($data["account"]->id,$data["peer"]);'."DB::table('class_lines')->insert(");
+fix47($r,'$names=names41($lines','redact47($lines,$data["account"]->id,"room");$names=names41($lines');
+foreach(glob('routes/*.php') as $file)if(str_contains(file_get_contents($file),"DB::table('exchange_notes')->insert("))fix47($file,"DB::table('exchange_notes')->insert(",'allow47($u->id,$to);'."DB::table('exchange_notes')->insert(");
+fix47($d.'social25.blade.php','<div id="log25"','<span id="block47" data-peer="{{ $id }}" data-active="{{ DB::table(\'flags47\')->where(flag47($me,\'person\',$id))->exists()?1:0 }}"></span><div id="log25"');
+$tools=file_get_contents('/tmp/tools47.js');
+fix47($js,'async function load()', $tools.<<<'DM'
+const block47=document.querySelector('#block47');if(block47){let on=block47.dataset.active==='1';tool47(block47,'person',block47.dataset.peer,on?'unblock':'block',on?'Bỏ chặn':'Chặn tin riêng')}
+async function load()
+DM);
+fix47($room,'async function load()',$tools.'async function load()');
+fix47($js,'if(last===id)return;', 'const sig=JSON.stringify(a);if(stamp47===sig)return;stamp47=sig;');
+fix47($room,'if(id===latest)return;', 'const sig=JSON.stringify(data.lines);if(stamp47===sig)return;stamp47=sig;');
+fix47($js,'log.append(d)','actions47(d,m,"dm",log.dataset.me);log.append(d)');
+fix47($room,'log.append(div)','actions47(div,m,"room",t.dataset.me);log.append(div)');
+fix47('public/session37.js','dm25.js?v=40','dm25.js?v=47');
+fix47($d.'social25.blade.php','session37.js?v=40','session37.js?v=47');
+foreach(glob($d.'*.blade.php') as $file)if(str_contains(file_get_contents($file),'room19.js?v=41'))fix47($file,'room19.js?v=41','room19.js?v=47');
+fix47('routes/accounts.php','$myPosts=DB::table(',<<<'CHECK47'
+if(DB::table('orders as o')->join('shop_orders as s','s.order_id','=','o.id')->where('o.account_id',$id)->whereNotIn('s.status',['delivered','cancelled'])->exists())$fail('Vui lòng hoàn tất hoặc hủy các đơn đang xử lý trước khi xóa tài khoản.');
+if($a->role!=='admin' && cases47($a)->whereNotIn('state',['received','resolved','reject'])->exists())$fail('Vui lòng xử lý yêu cầu hỗ trợ đang mở trước khi xóa tài khoản.');
+$myPosts=DB::table(
+CHECK47);
+fix47('routes/guard46.php',"return compact('likes','notes','deals','classes');",<<<'EVENT47'
+$tickets=\Illuminate\Support\Facades\Schema::hasTable('cases47')?cases47($a)->orderByDesc('id')->limit(50)->pluck('state','id')->all():[];
+return compact('likes','notes','deals','classes','tickets');
+EVENT47);
+fix47('routes/guard46.php',"if(!\$events['notes']", "if(empty(\$events['tickets'])&&!\$events['notes']");
+E47
+for f in routes/*.php database/migrations/*47_support.php;do php -l "$f";done
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+WORK47
