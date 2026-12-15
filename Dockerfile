@@ -2476,3 +2476,39 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check44 || { cat /tmp/check44; exit 1; }; done
 php artisan view:clear
 BANK44
+
+
+# Seller preview without writing settings or generating an order.
+RUN <<'PREVIEW45'
+set -eu
+php <<'PHP45'
+<?php
+$f='routes/bank44.php';$s=file_get_contents($f);
+$s=str_replace("\$s='000201010212'.tag44('38',\$info).'5303704'.tag44('54',(string)\$amount).'5802VN'.tag44('62',tag44('08',\$ref)).'6304';", <<<'QR45'
+$s=($amount?'000201010212':'000201010211').tag44('38',$info).'5303704'.($amount?tag44('54',(string)$amount):'').'5802VN'.($ref?tag44('62',tag44('08',$ref)):'').'6304';
+QR45,$s,$n);if(!$n)throw new Exception('QR payload missing');
+$needle='DB::transaction(function()use($r,$shop,$d){';
+$s=str_replace($needle,<<<'VIEW45'
+if($r->boolean('preview')){
+ $d=vault44()->decrypt(vault44()->encrypt($d));
+ $preview=image44($d,0,'');$bank=DB::table('bank44')->where('shop',$shop)->first();$shop=DB::table('shops')->find($shop);
+ return response()->view('bank44',compact('shop','bank','d','preview'))->header('Cache-Control','private, no-store');
+}
+VIEW45
+."\n".$needle,$s,$n);if(!$n)throw new Exception('Preview anchor missing');file_put_contents($f,$s);
+$f='resources/views/bank44.blade.php';$s=file_get_contents($f);
+$s=str_replace('<form action="/vendor/bank"',<<<'IMAGE45'
+@if(isset($preview)||isset($d['number']))
+<section style="text-align:center;margin:18px 0"><strong>{{ isset($preview)?'Xem trước · Chưa lưu thay đổi':'QR nhận tiền đã lưu' }}</strong>
+<img style="display:block;width:min(230px,100%);margin:12px auto;border-radius:12px" alt="VietQR nhận tiền của gian hàng" src="{{ $preview??image44($d,0,'') }}">
+<div>{{ banks44()[$d['bin']] }} · {{ $d['number'] }}</div><strong>{{ $d['holder'] }}</strong><p>QR này không có số tiền hay mã đơn. Khách cần quét QR riêng trong đơn để đối soát.</p></section>
+@endif
+<form action="/vendor/bank"
+IMAGE45,$s,$n);if(!$n)throw new Exception('Missing form');
+$s=str_replace('<button>Lưu thiết lập thanh toán</button>','<button type="submit" name="preview" value="1" style="background:transparent;color:inherit;border:1px solid var(--line)">Xem trước QR · Không lưu</button><button>Lưu thiết lập thanh toán</button>',$s);file_put_contents($f,$s);
+PHP45
+php -l routes/bank44.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
+php artisan view:clear
+PREVIEW45
