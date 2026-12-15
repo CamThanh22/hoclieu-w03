@@ -3484,3 +3484,25 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 APPROVE56
+
+RUN <<'LEGACY57'
+set -eu
+php <<'E57'
+<?php
+$f='resources/views/approval56.blade.php';$s=file_get_contents($f);
+function change57(&$s,$a,$b){$s=str_replace($a,$b,$s,$n);if($n!==1)throw new Exception('Missing or repeated anchor '.$a);}
+change57($s,"@php \$pending=\$row->approval_state==='pending';", "@php \$legacy=\$row->approval_state===null && !\$row->active && in_array(\$row->role,['teacher','vendor']); \$pending=\$row->approval_state==='pending' || \$legacy;");
+change57($s,"(\$pending?'Chờ duyệt':'Đang khóa hoặc chưa kích hoạt')","(\$legacy?'Chưa kích hoạt · cần kiểm tra':(\$pending?'Chờ duyệt':'Đang khóa'))");
+change57($s,"(\$pending?'Duyệt':'Mở khóa')","(\$legacy?'Xem xét / duyệt':(\$pending?'Duyệt':'Mở khóa'))");
+change57($s,"{{ \$rows->where('approval_state','pending')->count() }} đăng ký đang chờ duyệt", "{{ \$rows->filter(fn(\$r)=>\$r->approval_state==='pending' || (\$r->approval_state===null && !\$r->active && in_array(\$r->role,['teacher','vendor'])))->count() }} tài khoản cần xét duyệt");
+file_put_contents($f,$s);
+$f='routes/accounts.php';$s=file_get_contents($f);
+change57($s,"\$message=\$account->approval_state==='pending'?", "\$message=\$account->approval_state===null && in_array(\$account->role,['teacher','vendor'])?'Tài khoản chưa được kích hoạt. Vui lòng liên hệ quản trị viên để kiểm tra trạng thái duyệt.':(\$account->approval_state==='pending'?");
+change57($s,"'Tài khoản đang bị khóa. Vui lòng liên hệ quản trị viên.';", "'Tài khoản đang bị khóa. Vui lòng liên hệ quản trị viên.');");
+file_put_contents($f,$s);
+E57
+php -l routes/accounts.php
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+LEGACY57
