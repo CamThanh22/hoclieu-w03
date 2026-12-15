@@ -3521,9 +3521,10 @@ M59
 php <<'E59'
 <?php
 $f='routes/bank44.php';$s=file_get_contents($f);
-$i=strpos($s,"Route::post('/sepay/credit/{shop}'");$end="->middleware('throttle:90,1');";$j=$i===false?false:strpos($s,$end,$i);
-if($i===false||$j===false)throw new Exception('Webhook route missing');
-$j+=strlen($end);
+$i=strpos($s,"Route::post('/sepay/credit/{shop}'");
+if($i===false)throw new Exception('Webhook route missing');
+$tail=strpos($s,"})->whereNumber('shop')->withoutMiddleware",$i);
+if($tail===false||($j=strpos($s,"\n",$tail))===false)throw new Exception('Webhook ending missing');
 $route=<<<'R59'
 function event59($shop,$result){
  DB::table('webhook59')->upsert([['shop'=>$shop,'result'=>$result,'seen'=>now()]],['shop'],['result','seen']);
@@ -3555,7 +3556,7 @@ Route::post('/sepay/credit/{shop}',function(Request $r,int $shop){
   return response()->json(['success'=>false],503);
  }
  return $ack();
-})->whereNumber('shop')->withoutMiddleware([Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->middleware('throttle:90,1');
+})->whereNumber('shop')->withoutMiddleware([Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->middleware('throttle:90,1,sepay59:');
 R59;
 $s=substr($s,0,$i).$route.substr($s,$j);file_put_contents($f,$s);
 $f='resources/views/bank44.blade.php';$s=file_get_contents($f);
