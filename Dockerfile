@@ -2983,3 +2983,115 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 SHOP50
+
+RUN <<'OPS51'
+set -eu
+cat > database/migrations/2026_12_19_000051_shipping.php <<'M51'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up():void{
+ if(!Schema::hasTable('shipping51'))Schema::create('shipping51',function($t){$t->unsignedBigInteger('sub')->primary();$t->string('carrier',80);$t->string('tracking',64);$t->dateTime('sent');});
+ }
+ public function down():void{Schema::dropIfExists('shipping51');}
+};
+M51
+php <<'P51'
+<?php
+function change51($file,$before,$after){$s=str_replace($before,$after,file_get_contents($file),$n);if(!$n)throw new Exception('Missing '.$file.' '.$before);file_put_contents($file,$s);}
+$a='resources/views/account.blade.php';$m='resources/views/market.blade.php';$s='resources/views/support47.blade.php';$r='routes/support47.php';$v='routes/accounts.php';
+change51('routes/web.php','in:cod,vnpay,vietqr','in:cod,vietqr');
+change51($m,'<option value="vnpay">VNPay Sandbox</option>','');
+change51('routes/marketplace.php','abort_unless($o && vnpReady(),404);',"return redirect('/orders')->with('notice','Đã đóng thanh toán thử nghiệm.');");
+change51($m,"@if(\$order->payment==='vnpay' &&", "@if(false && ");
+change51($a,"@if(\$account->role==='buyer' && \$order->status==='pending' && \$parent->payment==='vnpay')", "@if(false)");
+change51($v,'$changed = $next &&',<<<'SHIP'
+    $parcel=null;
+    if($next==='shipped' && $request->input('expected')==='packing'){
+      $parcel=$request->validate(['carrier'=>'required|string|min:2|max:80','tracking'=>['required','string','regex:/^[A-Za-z0-9][A-Za-z0-9_.\/-]{1,63}$/D']],['carrier.*'=>'Nhập tên đơn vị vận chuyển (2–80 ký tự).','tracking.*'=>'Kiểm tra mã vận đơn, không dùng khoảng trắng.']);
+    }
+    $changed=DB::transaction(function()use($parcel,$next,$request,$order,$vendor,$id){
+    $ok = $next &&
+SHIP);
+change51($v,'$message = $changed ?',<<<'SHIP'
+    if($ok && $parcel)DB::table('shipping51')->insert(['sub'=>$id,'sent'=>now()]+$parcel);
+    return $ok;
+    });
+    $message = $changed ?
+SHIP);
+change51($a,'@forelse ($orders as $order)',<<<'LOAD'
+<?php $parcels51=DB::table('shipping51')->whereIn('sub',$orders->pluck('id'))->get()->keyBy('sub'); ?>
+@forelse ($orders as $order)
+LOAD);
+change51($a,'@if($parent->delivery)',<<<'INFO'
+@if($parcel51=$parcels51->get($order->id))
+<p class="track51"><strong>{{ $parcel51->carrier }}</strong> · Mã vận đơn <b>{{ $parcel51->tracking }}</b><br><small>Tra cứu trực tiếp với đơn vị vận chuyển. Trạng thái do gian hàng cập nhật.</small></p>
+@endif
+<button type="button" class="print51" onclick="slip51(this)">In phiếu đơn hàng</button>
+@if($parent->delivery)
+INFO);
+change51($a,'<input type="hidden" name="expected" value="{{ $order->status }}">',<<<'FIELDS'
+<input type="hidden" name="expected" value="{{ $order->status }}">
+@if($order->status==='packing')
+<div class="fields51"><small>Gian hàng tự liên hệ đơn vị vận chuyển. Chỉ xác nhận khi đã bàn giao hàng.</small>
+<label>Đơn vị vận chuyển<input required minlength="2" maxlength="80" name="carrier" placeholder="Ví dụ GHN"></label>
+<label>Mã vận đơn<input required name="tracking" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_.\/\-]{1,63}" placeholder="Mã do đơn vị vận chuyển cấp"></label></div>
+@endif
+FIELDS);
+change51($r,"'expected'=>'required|string'",<<<'RULE'
+'expected'=>'required|string','proof'=>['exclude_unless:action,sent','required','string','regex:/^[A-Za-z0-9][A-Za-z0-9._\/-]{3,79}$/D'],'verified'=>'exclude_unless:action,sent|required|accepted'
+RULE);
+change51($r,"log47(\$u,\$id,\$d['action'],\$d['note']);",<<<'NOTE'
+log47($u,$id,$d['action'],($d['action']==='sent'?'Mã giao dịch hoàn tiền '.$d['proof'].' · ':'').$d['note']);
+NOTE);
+change51($s,'<textarea name="note"',<<<'REF'
+@if(in_array('sent',choices47($u,$c)))
+<p>Đối chiếu giao dịch gốc trên ứng dụng ngân hàng và hoàn tiền thủ công về đúng tài khoản đã chuyển. Với COD hoặc khi thiếu thông tin, liên hệ riêng người mua để xác minh trước khi hoàn. Không đăng số tài khoản vào ghi chú.</p>
+<label>Mã giao dịch hoàn tiền trên biên lai<input name="proof" required maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9_.\/\-]{3,79}"></label>
+<label><input style="width:auto;min-height:0" type="checkbox" name="verified" value="1" required> Tôi đã đối chiếu người nhận, số tiền và chuyển hoàn thành công.</label>
+@endif
+<textarea name="note"
+REF);
+change51($a,"->where('status','delivered')->sum(","->where('status','delivered')->whereNotIn('id',\$refund47)->sum(");
+change51($a,'<details class="month50">',"@include('report51')\n<details class=\"month50\">");
+change51($a,"->where('status','delivered')->groupBy(","->where('status','delivered')->whereNotIn('id',\$refund47)->groupBy(");
+change51($a,'/vendor33.js?v=50','/vendor33.js?v=51');
+change51('public/vendor33.js','if(!res.ok)throw Error();result=',"if(res.status===422){const err=await res.json();inform(Object.values(err.errors||{})[0]?.[0]||err.message);return}if(!res.ok)throw Error();result=");
+change51('public/vendor33.js','const total=doc.getElementById',"for(const key of ['.report51','.month50','#sales50>details:first-of-type']){const el=doc.querySelector(key),prev=document.querySelector(key);if(el&&prev){el.open=prev.open;prev.replaceWith(el)}}const total=doc.getElementById");
+change51($a,'</head>','<script defer src="/ops51.js"></script><link rel="stylesheet" href="/ops51.css"></head>');
+P51
+cat > resources/views/report51.blade.php <<'REPORT'
+<?php
+$rows51=$orders->where('status','delivered')->whereNotIn('id',$refund47)->map(fn($o)=>[\Carbon\Carbon::parse($dates47[$o->order_id])->timezone('Asia/Ho_Chi_Minh')->format('Y-m-d'),(int)$o->id,$o->shop_name,(int)$o->subtotal,(int)$o->discount,(int)($o->subtotal-$o->discount)])->values();
+$chart51=$rows51->groupBy(fn($row)=>substr($row[0],0,7))->map(fn($rows)=>$rows->sum(5))->sortKeysDesc();
+?>
+<details class="report51"><summary>Doanh thu theo tháng · Xuất Excel</summary>
+<p>Tiền hàng đã giao theo tháng đặt hàng (giờ Việt Nam), sau giảm giá. Không gồm phí giao và đơn đã xác nhận nhận lại tiền.</p>
+@forelse($chart51 as $month=>$amount)
+<div class="bar51"><span>{{ $month }}</span><progress value="{{ $amount }}" max="{{ max(1,$chart51->max()) }}"></progress><b>{{ number_format($amount,0,',','.') }} ₫</b></div>
+@empty<p>Chưa có đơn đủ điều kiện ghi nhận doanh thu.</p>@endforelse
+<button type="button" data-rows="{{ json_encode($rows51) }}" onclick="excel51(this)">Xuất Excel · {{ $rows51->count() }} đơn</button></details>
+REPORT
+cat > public/ops51.css <<'CSS'
+.report51,.track51,.fields51{padding:14px;border-radius:14px;background:var(--soft50);margin:12px 0}.report51 summary{font-weight:650;cursor:pointer}.bar51{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}.bar51 progress{flex:1;min-width:48px;accent-color:var(--sea)}.sale50 .print51{font-size:14px;background:transparent;color:var(--sea);padding:7px 0;text-decoration:underline;text-underline-offset:4px}.sale50 .sum50:has(.fields51){display:grid;grid-template-columns:1fr}.sum50 form:has(.fields51),.fields51,.fields51 label{display:grid!important;gap:8px;min-width:0;width:100%;box-sizing:border-box}.fields51 input{width:100%}.fields51 small{font-weight:400}#slip51{display:none}
+@media print{body:has(#slip51)>*:not(#slip51){display:none!important}body:has(#slip51),#slip51,#slip51 *{background:white!important;color:black!important;box-shadow:none!important;overflow-wrap:anywhere}#slip51{display:block!important;font:15px/1.6 sans-serif}#slip51 small,#slip51 b{display:block}#slip51>div{break-inside:avoid}#slip51 span[role=img]{display:none}}
+CSS
+cat > public/ops51.js <<'JS'
+function slip51(btn){
+ const card=btn.closest('.sale50'),sheet=document.createElement('section');sheet.id='slip51';sheet.append(Object.assign(document.createElement('h2'),{textContent:'Học Liệu · Phiếu đơn hàng'}));
+ for(const el of card.querySelectorAll(':scope > .head50,:scope > .ship50,:scope > .track51,:scope > div[style],.sum50 > div:first-child')){const copy=el.cloneNode(true);if(copy.tagName==='DETAILS')copy.open=true;sheet.append(copy)}
+ document.body.append(sheet);try{window.print()}finally{sheet.remove()}
+}
+function excel51(btn){
+ const rows=[['Ngày đặt','Mã đơn con','Gian hàng','Tiền hàng','Giảm giá','Doanh thu (VND)'],...JSON.parse(btn.dataset.rows)];
+ const xml=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ const book='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Doanh thu"><Table><Column ss:Width="105" ss:Span="1"/><Column ss:Width="200"/><Column ss:Width="115" ss:Span="2"/>'+rows.map(row=>'<Row>'+row.map(x=>'<Cell><Data ss:Type="'+(typeof x==='number'?'Number':'String')+'">'+xml(x)+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet></Workbook>';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([book],{type:'application/vnd.ms-excel'}));a.download='HocLieu-DoanhThu.xml';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+JS
+for f in routes/*.php database/migrations/*51_shipping.php; do php -l "$f";done
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+OPS51
