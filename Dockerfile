@@ -3177,7 +3177,7 @@ function fix52($f,$a,$b){$s=str_replace($a,$b,file_get_contents($f),$n);if(!$n)t
 $d='resources/views/';$t=$d.'transfer44.blade.php';
 foreach(['account'=>'order','market'=>'suborder'] as $view=>$line){
  $f=$d.$view.'.blade.php';$parent=$view==='account'?'parent':'order';
- $s=file_get_contents($f);$start=strpos($s,"@if(\$$parent->payment==='vietqr' && \$$line->status==='pending')");if($start===false)throw new Exception('Missing '.$view);
+ $s=file_get_contents($f);$start=strpos($s,"@if(\${$parent}->payment==='vietqr' && \${$line}->status==='pending')");if($start===false)throw new Exception('Missing '.$view);
  $end=strpos($s,'@endif',$start);if($end===false)throw new Exception('End');
  file_put_contents($f,substr($s,0,$start)."\n@include('payment52',['line52'=>\$$line])\n".substr($s,$end+6));
  fix52($f,'</head>','<script defer src="/pay52.js"></script><link rel="stylesheet" href="/pay52.css"></head>');
