@@ -3308,3 +3308,87 @@ ACCT;
 if(substr_count($src,$user)!==1||!str_contains($src,$fee))throw new Exception('Check account and rate columns in vendor signup');
 CHECK54
 REG54
+
+RUN <<'REC55'
+set -eu
+cat > database/migrations/2026_12_20_000055_recovery.php <<'M55'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up():void{if(!Schema::hasTable('recovery55'))Schema::create('recovery55',function($t){$t->unsignedBigInteger('account')->primary();$t->string('state',16);$t->string('hash',64)->nullable();$t->dateTime('expires')->nullable();$t->dateTime('requested');$t->unsignedBigInteger('admin')->nullable();});}
+};
+M55
+cat > routes/recovery55.php <<'R55'
+<?php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB,Hash,Route,RateLimiter};
+Route::post('/recover/request',function(Request $r){
+ $d=$r->validate(['email'=>'required|email|max:190']);
+ $a=DB::table('accounts')->where('email',trim($d['email']))->where('active',1)->first();
+ if($a && RateLimiter::attempt('recover55:'.$a->id,1,function()use($a){
+ $existing=DB::table('recovery55')->where('account',$a->id)->first();
+ if($existing && $existing->state==='issued' && $existing->expires && now()->lt($existing->expires))return true;
+ DB::table('recovery55')->upsert([['account'=>$a->id,'state'=>'pending','hash'=>null,'expires'=>null,'requested'=>now(),'admin'=>null]],['account'],['state','hash','expires','requested','admin']);return true;
+ },900)){}
+ return redirect('/recover')->with('request55','Nếu email thuộc tài khoản đang hoạt động, yêu cầu đã được ghi nhận. Hãy liên hệ quản trị viên qua kênh quen thuộc để xác minh danh tính.');
+})->middleware('throttle:5,1,recovery55:');
+Route::get('/admin/recovery',function(Request $r){requireRole($r,'admin');
+ $rows=DB::table('recovery55 as r')->join('accounts as a','a.id','=','r.account')->where('a.active',1)->whereIn('r.state',['pending','issued'])->orderByDesc('r.requested')->limit(100)->get(['r.account','r.state','r.requested','r.expires','a.username','a.email']);
+ return response()->view('recovery55',compact('rows'))->header('Cache-Control','private, no-store');});
+Route::post('/admin/recovery/{id}',function(Request $r,int $id){$admin=requireRole($r,'admin');
+ $d=$r->validate(['action'=>'required|in:issue,reject','password'=>'required|string|max:72']);
+ abort_unless(Hash::check($d['password'],$admin->password),403);
+ if($d['action']==='issue')$r->validate(['verified'=>'accepted']);
+ $token=DB::transaction(function()use($id,$admin,$d){
+ $a=DB::table('accounts')->where('active',1)->lockForUpdate()->find($id);abort_unless($a&&$a->role!=='admin',403);
+ $q=DB::table('recovery55')->where('account',$id)->lockForUpdate()->first();abort_unless($q&&$q->state==='pending',409);
+ $token=$d['action']==='issue'?bin2hex(random_bytes(16)):null;
+ DB::table('recovery55')->where('account',$id)->update(['state'=>$token?'issued':'rejected','hash'=>$token?hash('sha256',$token):null,'expires'=>$token?now()->addMinutes(15):null,'admin'=>$admin->id]);return $token;
+ });
+ if($token)return response()->view('recovery55code',compact('token'))->header('Cache-Control','private, no-store');
+ return redirect('/admin/recovery')->with('notice','Đã từ chối yêu cầu.');
+})->whereNumber('id')->middleware('throttle:15,1,admin55:');
+R55
+printf "\nrequire __DIR__.'/recovery55.php';\n" >> routes/web.php
+cat > resources/views/recovery55.blade.php <<'V55'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Khôi phục tài khoản · Học Liệu</title></head><body><main class="wrap"><a href="/account">← Tài khoản</a><h1>Yêu cầu khôi phục</h1>
+@if(session('notice'))<p role="status">{{ session('notice') }}</p>@endif
+@if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+@forelse($rows as $row)
+<section class="panel" style="margin:16px 0"><h2>{{ $row->username }} · {{ $row->state==='pending'?'Chờ xác minh':'Đã cấp mã' }}</h2><p>{{ $row->email }}</p>
+@if($row->state==='pending' && $row->account!==account(request())->id)
+<form class="add" method="post" action="/admin/recovery/{{ $row->account }}">@csrf
+<p>Liên hệ qua kênh đã xác minh độc lập trước khi cấp mã. Tên và email tự khai chưa chứng minh danh tính.</p>
+<label><input type="checkbox" name="verified" value="1" style="width:auto"> Đã xác minh danh tính</label>
+<label>Mật khẩu admin<input type="password" name="password" autocomplete="current-password" required></label>
+<button name="action" value="issue">Cấp mã 15 phút</button><button name="action" value="reject" formnovalidate>Từ chối</button>
+</form>@endif</section>
+@empty<p>Chưa có yêu cầu.</p>@endforelse</main></body></html>
+V55
+cat > resources/views/recovery55code.blade.php <<'V55'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="/style.css"><title>Mã đặt lại</title></head><body><main class="wrap"><section class="panel"><h1>Mã đặt lại mật khẩu</h1><p>Chỉ hiển thị một lần. Gửi mã qua kênh đã xác minh cho đúng chủ tài khoản. Mã hết hạn sau 15 phút.</p><p><strong>{{ $token }}</strong></p><a href="/admin/recovery">Về danh sách</a></section></main></body></html>
+V55
+php <<'E55'
+<?php
+function fix55($f,$a,$b){$s=str_replace($a,$b,file_get_contents($f),$n);if(!$n)throw new Exception('Missing '.$a);file_put_contents($f,$s);}
+fix55('routes/social25.php','$saved=$c?->recovery',<<<'RESET'
+$admin55=DB::table('recovery55')->where('account',$a->id)->lockForUpdate()->first();
+$valid55=$a->role!=='admin' && $admin55 && $admin55->state==='issued' && $admin55->expires && now()->lt($admin55->expires) && $admin55->hash && hash_equals($admin55->hash,hash('sha256',$code));
+if($valid55)DB::table('recovery55')->where('account',$a->id)->update(['state'=>'used','hash'=>null,'expires'=>null]);
+$saved=$valid55||$c?->recovery
+RESET);
+fix55('resources/views/account.blade.php','</body>',"@if(isset(\$account) && \$account?->role==='admin')<a href=\"/admin/recovery\" style=\"position:relative;display:block;margin:20px auto;max-width:700px\">Yêu cầu khôi phục tài khoản →</a>@endif</body>");
+fix55('resources/views/social25.blade.php','<h2>Quên mật khẩu?</h2>',<<<'FORM'
+<h2>Quên mật khẩu?</h2>
+<section class="panel"><h3>Gửi yêu cầu đến quản trị viên</h3><form class="edit25" method="post" action="/recover/request">@csrf<label>Email đã đăng ký<input type="email" name="email" required maxlength="190"></label><button>Gửi yêu cầu</button></form>
+@if(session('request55'))<p role="status">{{ session('request55') }}</p>@endif</section>
+<p>Nhập mã quản trị viên cấp sau khi xác minh, hoặc mã khôi phục bạn đã lưu.</p>
+FORM);
+E55
+php -l routes/recovery55.php
+php -l routes/social25.php
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+REC55
