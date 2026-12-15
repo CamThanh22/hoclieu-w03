@@ -3095,3 +3095,133 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 OPS51
+
+RUN <<'PAY52'
+set -eu
+cat >> routes/bank44.php <<'R52'
+
+function can52($o){
+ if(!$o||$o->payment!=='vnpay'||!$o->created_at||now()->lt(\Carbon\Carbon::parse($o->created_at)->addMinutes(30))||$o->paid_at||($o->transaction_ref??null))return false;
+ $rows=DB::table('shop_orders')->where('order_id',$o->id)->get();
+ return $rows->isNotEmpty()&&$rows->every(fn($s)=>$s->status==='pending')&& !DB::table('holds46')->where('parent',$o->id)->exists()&& !DB::table('transfer44')->whereIn('sub',$rows->pluck('id'))->exists()&&DB::table('bank44')->whereIn('shop',$rows->pluck('shop_id'))->where('enabled',1)->count()===$rows->count();
+}
+Route::post('/orders/{id}/switch-qr',function(Request $r,int $id){
+ $buyer=requireRole($r,'buyer');$r->validate(['agree'=>'accepted']);
+ $ok=DB::transaction(function()use($buyer,$id,$r){
+ $o=DB::table('orders')->where('account_id',$buyer->id)->lockForUpdate()->find($id);abort_unless($o,404);
+ if(!can52($o)||(string)$r->input('total')!==(string)$o->total)return false;
+ DB::table('orders')->where('id',$id)->update(['payment'=>'vietqr']);
+ create44($id);
+ DB::table('holds46')->insert(['parent'=>$id,'method'=>'vietqr','deadline'=>now()->addDay()]);return true;
+ });return redirect('/orders?pay52='.$id.'#pay52-'.$id)->with('notice',$ok?'Đã tạo VietQR. Kiểm tra người nhận trước khi chuyển tiền.':'Đơn đã thay đổi hoặc shop chưa bật QR. Vui lòng kiểm tra lại.');
+})->whereNumber('id')->middleware('throttle:8,1,switch52:');
+Route::get('/orders/status52',function(Request $r){
+ $u=account($r);abort_unless($u&&(string)$u->id===$r->header('X-W03-Account'),409);
+ $ids=$r->validate(['ids'=>'required|array|max:80','ids.*'=>'integer|min:1'])['ids'];
+ $q=DB::table('shop_orders as s')->join('orders as o','s.order_id','=','o.id')->leftJoin('holds46 as h','h.parent','=','o.id')->whereIn('s.id',$ids);
+ if($u->role==='buyer')$q->where('o.account_id',$u->id);elseif($u->role==='vendor'&&$u->shop_id)$q->where('s.shop_id',$u->shop_id);elseif($u->role!=='admin')abort(403);
+ return response()->json($q->get(['s.id','s.status','o.payment','h.deadline'])->mapWithKeys(fn($x)=>[$x->id=>[$x->status,$x->payment,(bool)($x->deadline&&now()->gte($x->deadline))]]))->header('Cache-Control','no-store, private');
+});
+R52
+cat > resources/views/payment52.blade.php <<'VIEW'
+<?php
+$pid52=$line52->order_id??$order->id;
+$o52=DB::table('orders')->find($pid52);
+$sub44=$line52->id;
+$bill52=DB::table('transfer44')->where('sub',$sub44)->first();
+$deadline52=DB::table('holds46')->where('parent',$pid52)->value('deadline');
+$late52=$deadline52&&now()->gte($deadline52);
+$auto52=$bill52&&DB::table('bank44')->where('shop',$bill52->shop)->whereNotNull('hook')->exists();
+?>
+<div class="pay52" data-sub="{{ $sub44 }}" data-state="{{ $line52->status }}" data-method="{{ $o52->payment }}" data-account="{{ $account->id }}" data-late="{{ (int)$late52 }}">
+@if($o52->payment==='vietqr')
+@if($bill52?->confirmed)
+<strong>Đã thanh toán · VietQR</strong> · {{ $bill52->source==='sepay'?'SePay tự động xác nhận':'Gian hàng xác nhận' }} · {{ \Carbon\Carbon::parse($bill52->confirmed)->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }}
+@elseif($line52->status==='pending')
+@if(!$bill52)
+<p>Không tìm thấy phiếu chuyển khoản. Không chuyển tiền. <a href="/support">Liên hệ hỗ trợ</a></p>
+@elseif($account->role==='buyer' && !$late52)
+<details id="pay52-{{ $pid52 }}-{{ $sub44 }}" @if(request()->is('cart')||request()->integer('pay52')==$pid52) open @endif>
+<summary>Thanh toán ngay · {{ number_format($bill52->amount,0,',','.') }} ₫</summary>
+<p>{{ $auto52?'Đã cấu hình SePay. Khi giao dịch khớp, hệ thống tự xác nhận.':'Gian hàng kiểm tra và xác nhận chuyển khoản thủ công.' }}</p>
+@include('transfer44',['sub44'=>$sub44])
+</details>
+@elseif($account->role==='buyer')
+<p>QR đã hết hạn. Không chuyển thêm tiền. Liên hệ gian hàng để đối soát mã {{ $bill52->code }}.</p>
+@else
+<p>{{ $auto52?'Đã cấu hình SePay':'Chờ đối soát thủ công' }} · {{ $bill52->code }}</p>
+@include('transfer44',['sub44'=>$sub44])
+@endif
+@endif
+@elseif($o52->payment==='vnpay' && $line52->status==='pending')
+<p>Đơn VNPAY thử nghiệm · Cổng đã đóng. Chưa ghi nhận thanh toán.</p>
+@if($account->role==='buyer' && can52($o52))
+<form method="post" action="/orders/{{ $pid52 }}/switch-qr" onsubmit="return confirm('Chuyển toàn bộ đơn tổng sang VietQR thật? Thao tác này chỉ tạo mã, chưa trừ tiền.')">@csrf
+<input type="hidden" name="total" value="{{ $o52->total }}"><input type="hidden" name="agree" value="1">
+<button>Chuyển đơn tổng #{{ $pid52 }} sang VietQR · {{ number_format($o52->total,0,',','.') }} ₫</button></form>
+<small>Thanh toán thật theo từng shop. Chỉ tiếp tục nếu bạn chưa trả tiền.</small>
+@else
+<a href="/support">Liên hệ hỗ trợ để kiểm tra đơn</a> · <a href="/">Đặt lại tại cửa hàng</a>
+@endif
+@elseif($o52->payment==='cod' && $line52->status!=='cancelled')
+<small>COD · Thanh toán khi nhận hàng</small>
+@endif
+@if($line52->status==='pending')
+<button type="button" class="check52">Kiểm tra trạng thái</button> <small role="status" class="msg52"></small>
+@endif
+</div>
+VIEW
+php <<'EDIT'
+<?php
+function fix52($f,$a,$b){$s=str_replace($a,$b,file_get_contents($f),$n);if(!$n)throw new Exception('Missing '.$a);file_put_contents($f,$s);}
+$d='resources/views/';$t=$d.'transfer44.blade.php';
+foreach(['account'=>'order','market'=>'suborder'] as $view=>$line){
+ $f=$d.$view.'.blade.php';$parent=$view==='account'?'parent':'order';
+ $s=file_get_contents($f);$start=strpos($s,"@if(\$$parent->payment==='vietqr' && \$$line->status==='pending')");if($start===false)throw new Exception('Missing '.$view);
+ $end=strpos($s,'@endif',$start);if($end===false)throw new Exception('End');
+ file_put_contents($f,substr($s,0,$start)."\n@include('payment52',['line52'=>\$$line])\n".substr($s,$end+6));
+ fix52($f,'</head>','<script defer src="/pay52.js"></script><link rel="stylesheet" href="/pay52.css"></head>');
+}
+fix52($t,'<a href="/orders#order-{{ $sub44 }}">Kiểm tra trạng thái</a>','');
+fix52($t,'QR chuyển tiền thật. Không xác nhận giao dịch khi thử nghiệm.','Quét mã bằng ứng dụng ngân hàng để chuyển tiền thật. Nếu đã chuyển, chỉ kiểm tra trạng thái.');
+
+fix52($t,'<p>{{ banks44()', '<a download="VietQR-{{ $sub44 }}.png" href="{{ image44($dest44,$bill44->amount,$bill44->code) }}">Tải mã QR</a><p>{{ banks44()');
+
+EDIT
+cat > public/pay52.css <<'CSS'
+.pay52{overflow-wrap:anywhere;margin:12px 0;max-width:100%;line-height:1.55}.pay52:empty{display:none}.pay52>details>summary,.pay52 button{display:inline-block;cursor:pointer;background:var(--accent);color:var(--button-ink);border-radius:12px;font-weight:700;padding:11px 16px;white-space:normal}.pay52>details[open]>summary:after{content:'  ▴'}.pay52 .check52{margin:8px 4px 0 0;background:transparent;color:var(--accent);border:1px solid var(--accent);font-size:14px;padding:8px 12px}.pay52 .panel{box-sizing:border-box;max-width:100%}.pay52 img{max-width:100%}.pay52 .msg52{display:inline}.pay52 form{flex-wrap:wrap}
+CSS
+cat > public/pay52.js <<'JS'
+(()=>{
+let busy=false;
+const pending=()=>[...document.querySelectorAll('.pay52[data-state="pending"]')];
+async function check(manual){
+ if(busy||document.hidden)return;
+ const nodes=pending();if(!nodes.length)return;busy=true;
+ const say=(n,s)=>{const m=n.querySelector('.msg52');if(m)m.textContent=s};
+ try{
+ for(let i=0;i<nodes.length;i+=80){const group=nodes.slice(i,i+80),q=new URLSearchParams();for(const n of group){q.append('ids[]',n.dataset.sub);if(manual)say(n,'Đang kiểm tra…')}
+ const res=await fetch('/orders/status52?'+q,{cache:'no-store',redirect:'error',headers:{Accept:'application/json','X-W03-Account':group[0].dataset.account},signal:AbortSignal.timeout(12000)});
+ if([401,403,409].includes(res.status)){location.reload();return}if(!res.ok)throw Error();const data=await res.json();
+ for(const n of group){const x=data[n.dataset.sub];if(!x)throw Error();
+ if(x[0]!==n.dataset.state||x[1]!==n.dataset.method||Number(x[2])!==Number(n.dataset.late)){
+ n.querySelector('details')?.remove();say(n,'Đơn đã thay đổi. Đang cập nhật…');
+ if(location.pathname==='/cart'){location.replace('/orders#order-'+n.dataset.sub);return}
+ if(document.querySelector('form input:focus,form textarea:focus,form input:not([type=hidden]):not(:placeholder-shown)[name=tracking]')){say(n,'Trạng thái đã thay đổi. Tải lại trang sau khi nhập xong.');continue}
+ location.reload();return}
+ say(n,'Chưa ghi nhận thanh toán · '+new Date().toLocaleTimeString('vi-VN')+'. Nếu đã chuyển, đừng chuyển lại.');
+ }}
+ }catch{for(const n of nodes)say(n,'Chưa kết nối được. Kiểm tra lại trước khi chuyển tiền.')}finally{busy=false}
+}
+document.addEventListener('click',e=>{if(e.target.closest('.check52'))check(true)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)check(false)});
+window.addEventListener('pageshow',e=>{if(e.persisted)check(false)});
+const pay=new URLSearchParams(location.search).get('pay52');if(pay&&/^\d+$/.test(pay))document.querySelector('details[id^="pay52-'+pay+'-"]')?.scrollIntoView();
+setInterval(()=>check(false),10000);
+})();
+JS
+php -l routes/bank44.php
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+PAY52
