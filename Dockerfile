@@ -1811,3 +1811,73 @@ file_put_contents($f,$s);
 PHP36
 php -l routes/social25.php
 PAIR36
+
+
+# Bind the floating messenger to the account that rendered its parent.
+RUN <<'WINDOW37'
+set -eu
+php <<'FIX37'
+<?php
+function fix37($file,$pairs){$s=file_get_contents($file);foreach($pairs as $a=>$b){$s=str_replace($a,$b,$s,$n);if(!$n)throw new Exception('Missing: '.$a);}file_put_contents($file,$s);}
+fix37('resources/views/hldock.blade.php',[
+'id="hlDock"'=>'id="hlDock" data-owner="{{ account(request())?->id ?? 0 }}"',
+'/hl-dock.js'=>'/hl-dock.js?v=37']);
+fix37('public/hl-dock.js',[
+"id('hlOpen').href='/'+key;"=>"const target='/'+key+(key==='messages'?'?owner='+id('hlDock').dataset.owner:'');id('hlOpen').href=target;",
+"f.src='/'+key;"=>'f.src=target;']);
+fix37('routes/social25.php',[
+'->withQueryString();'=>"->withQueryString()->appends(['owner'=>\$me]);",
+"if(!account(\$r))return view('social25',['mode'=>'guest']);"=><<<'OWNER37'
+if($r->has('owner') && $r->integer('owner')!==(int)(account($r)?->id??0))return response('<meta charset="utf-8"><p style="background:white;color:#123;padding:15px;font:16px system-ui">Tài khoản đã thay đổi. <a href="/account" target="_top">Mở lại trang tài khoản</a></p>',409)->header('Cache-Control','private, no-store');
+if(!account($r))return view('social25',['mode'=>'guest']);
+OWNER37
+]);
+fix37('app/Http/Middleware/Epoch25.php',['return $out;'=> <<<'NOSTORE37'
+if($r->isMethod('get') && ($a || $r->is('messages*','account','member/*'))){$out->headers->set('Cache-Control','private, no-store, max-age=0');}
+ return $out;
+NOSTORE37
+]);
+fix37('resources/views/social25.blade.php',[
+'href="/messages?to={{ $u->id }}"'=>'href="/messages?owner={{ $me }}&amp;to={{ $u->id }}"',
+'href="/messages?directory=1"'=>'href="/messages?owner={{ $me }}&amp;directory=1"',
+'href="/messages"'=>'href="/messages?owner={{ $me }}"',
+'action="/messages"><input'=>'action="/messages"><input type="hidden" name="owner" value="{{ $me }}"><input',
+'<script src="/dm25.js?v=35"></script>'=>'',
+'<script src="/session35.js" data-owner="{{ $me }}"></script>'=>'<script src="/session37.js" data-owner="{{ $me }}"></script>',
+'<main class="space25"'=>'<main class="space25" @if(in_array($mode,[\'list\',\'chat\'])) style="visibility:hidden" @endif']);
+fix37('public/dm25.js',[
+"function reset35(){document.querySelector('main').replaceChildren();location.replace('/messages')}"=>'function reset35(){window.lock37()}',
+'if(n!==seq)return;'=>'if(n!==seq||!log.isConnected)return;',
+'if(!document.hidden)load()'=>'if(!document.hidden&&log.isConnected)load()',
+'if(btn.disabled)return;'=>'if(btn.disabled||!f.isConnected)return;']);
+FIX37
+cat > public/session37.js <<'SCRIPT37'
+(()=>{
+ const owner=document.currentScript.dataset.owner,area=document.querySelector('main');let seq=0,locked=false,started=false;
+ function matches(){try{return self===top||parent.document.getElementById('hlDock')?.dataset.owner===owner}catch{return false}}
+ window.lock37=()=>{
+  locked=true;seq++;const link=document.createElement('a');link.href='/account';link.target='_top';link.textContent='Mở lại trang tài khoản';area.replaceChildren('Phiên đã thay đổi hoặc không xác minh được tài khoản. ',link);area.style.visibility='visible';
+ };
+ function hide(){if(!locked){seq++;area.style.visibility='hidden'}}
+ async function check(){
+  if(locked||document.hidden)return;
+  if(!matches())return window.lock37();
+  const n=++seq;
+  try{
+   const r=await fetch('/message-session',{cache:'no-store',redirect:'error',headers:{'X-W03-Account':owner,Accept:'application/json'}});
+   if(n!==seq)return;
+   if(r.status!==204||!matches())return window.lock37();
+   area.style.visibility='visible';
+   if(!started&&document.getElementById('send25')){started=true;const js=document.createElement('script');js.src='/dm25.js?v=37';document.body.append(js)}
+  }catch{if(n===seq)window.lock37()}
+ }
+ addEventListener('pagehide',hide);addEventListener('pageshow',check);addEventListener('focus',check);
+ document.addEventListener('visibilitychange',()=>document.hidden?hide():check());setInterval(check,12000);check();
+})();
+SCRIPT37
+php -l routes/social25.php
+php -l app/Http/Middleware/Epoch25.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check37 || { cat /tmp/check37; exit 1; }; done
+php artisan view:clear
+WINDOW37
