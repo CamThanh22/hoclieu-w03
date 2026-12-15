@@ -3392,3 +3392,95 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 REC55
+
+RUN <<'APPROVE56'
+set -eu
+cat > database/migrations/2026_12_20_000056_approval.php <<'M56'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up():void{if(!Schema::hasColumn('accounts','approval_state'))Schema::table('accounts',fn($t)=>$t->string('approval_state',16)->nullable());}
+};
+M56
+php <<'E56'
+<?php
+$f='routes/accounts.php';$s=file_get_contents($f);
+function sub56(&$s,$a,$b){$s=str_replace($a,$b,$s,$n);if($n!==1)throw new Exception('Anchor count '.$n.' for '.$a);}
+function part56(&$s,$a,$b,$replacement){$i=strpos($s,$a);if($i===false||($j=strpos($s,$b,$i))===false)throw new Exception('Missing '.$a);$s=substr($s,0,$i).$replacement.substr($s,$j);}
+sub56($s,"if (\$data['role'] !== 'buyer') {",<<<'REG'
+if ($data['role'] !== 'buyer') {
+        DB::table('accounts')->where('id',$id)->update(['approval_state'=>'pending']);
+REG);
+sub56($s,"return redirect('/account')->with('notice', 'Đăng ký thành công. Tài khoản người bán hoặc giảng viên cần quản trị viên duyệt trước khi đăng nhập.');",<<<'REDIR'
+return redirect('/registration-status')->with('registered56',true);
+REDIR);
+$i=strpos($s,"Route::post('/login'");$j=strpos($s,"})->middleware",$i);if($i===false||$j===false)throw new Exception('Login route');
+$l=substr($s,$i,$j-$i);
+sub56($l,"->where('active', true)->first()", "->where('role','<>','deleted')->first()");
+sub56($l,'$request->session()->regenerate();',<<<'LOGIN'
+if(!$account->active){
+        $message=$account->approval_state==='pending'?'Tài khoản đang chờ quản trị viên duyệt. Vui lòng thử đăng nhập sau khi được duyệt.':'Tài khoản đang bị khóa. Vui lòng liên hệ quản trị viên.';
+        throw ValidationException::withMessages(['email'=>$message]);
+    }
+    $request->session()->regenerate();
+LOGIN);
+$s=substr($s,0,$i).$l.substr($s,$j);
+part56($s,"Route::post('/admin/accounts/{id}'",'function purchasedProducts',<<<'POST'
+Route::post('/admin/accounts/{id}', function (Request $request, int $id) {
+    requireRole($request,'admin');
+    $data=$request->validate(['active'=>'required|boolean']);
+    $active=(bool)$data['active'];
+    DB::transaction(function()use($id,$active){
+        $row=DB::table('accounts')->whereNotIn('role',['admin','deleted'])->lockForUpdate()->find($id);
+        abort_unless($row,404);
+        DB::table('accounts')->where('id',$id)->update(['active'=>$active,'approval_state'=>$active?'approved':'locked']);
+    });
+    return redirect('/admin/accounts#account-'.$id)->with('approval56',$active?'Đã duyệt hoặc mở khóa tài khoản.':'Đã khóa tài khoản.');
+})->whereNumber('id');
+
+POST);
+file_put_contents($f,$s);
+$v='resources/views/account.blade.php';$s=file_get_contents($v);
+part56($s,'@foreach ($accounts as $row)','</section>',<<<'LINK'
+<p><a href="/admin/accounts">Mở danh sách duyệt và quản lý tài khoản →</a></p>
+LINK);
+file_put_contents($v,$s);
+E56
+cat > routes/approval56.php <<'R56'
+<?php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB,Route};
+Route::get('/registration-status',function(Request $r){
+ if(!$r->session()->pull('registered56'))return redirect('/account');
+ return response()->view('registration56')->header('Cache-Control','private, no-store');
+});
+Route::get('/admin/accounts',function(Request $r){
+ requireRole($r,'admin');
+ $rows=DB::table('accounts as a')->leftJoin('shops as s','s.id','=','a.shop_id')
+ ->whereNotIn('a.role',['admin','deleted'])->orderByRaw("CASE WHEN a.approval_state = 'pending' THEN 0 ELSE 1 END")
+ ->orderByDesc('a.id')->get(['a.id','a.username','a.email','a.role','a.active','a.approval_state','s.name as shop']);
+ return response()->view('approval56',compact('rows'))->header('Cache-Control','private, no-store');
+});
+R56
+printf "\nrequire __DIR__.'/approval56.php';\n" >> routes/web.php
+cat > resources/views/registration56.blade.php <<'V56'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><title>Đăng ký thành công · Học Liệu</title></head><body><main class="wrap"><section class="panel" style="max-width:620px;margin:8vh auto;padding:clamp(20px,5vw,38px)"><p>HỌC LIỆU · ĐĂNG KÝ</p><h1>Đang chờ duyệt</h1><p role="status">Hệ thống đã nhận đăng ký của bạn. Quản trị viên cần duyệt tài khoản người bán hoặc giảng viên trước khi bạn đăng nhập.</p><p>Sau khi được duyệt, hãy đăng nhập bằng tên đăng nhập hoặc email và mật khẩu đã đăng ký.</p><a href="/account#signin53">Đến trang đăng nhập →</a></section></main></body></html>
+V56
+cat > resources/views/approval56.blade.php <<'V56'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><title>Quản lý tài khoản · Học Liệu</title>
+<style>.approval56{max-width:850px;margin:32px auto;overflow-wrap:anywhere}.approval56 .row56{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid #79aeb766;scroll-margin-top:20px}.approval56 small{display:block;opacity:.8}.approval56 .badge56{display:inline-block;border-radius:30px;padding:4px 10px;background:#12867822}.approval56 .pending56{background:#e6a21b33}.approval56 form{margin:0}.approval56 [role=status]{padding:12px;border-radius:12px;background:#12867822}</style></head><body><main class="wrap approval56"><a href="/account">← Trang tài khoản</a><section class="panel" style="margin-top:16px"><h1>Quản lý tài khoản</h1><p>{{ $rows->where('approval_state','pending')->count() }} đăng ký đang chờ duyệt</p>
+@if(session('approval56'))<p role="status">{{ session('approval56') }}</p>@endif
+@foreach($rows as $row)
+@php $pending=$row->approval_state==='pending'; $role=['buyer'=>'Người mua','teacher'=>'Giảng viên','vendor'=>'Người bán'][$row->role]??$row->role; @endphp
+<div class="row56" id="account-{{ $row->id }}"><div><strong>{{ $row->username }}</strong><small>{{ $row->email }} · {{ $role }}{{ $row->shop?' · '.$row->shop:'' }}</small><span class="badge56 {{ $pending?'pending56':'' }}">{{ $row->active?'Đang hoạt động':($pending?'Chờ duyệt':'Đang khóa hoặc chưa kích hoạt') }}</span></div>
+<form method="post" action="/admin/accounts/{{ $row->id }}">@csrf<button name="active" value="{{ $row->active?0:1 }}">{{ $row->active?'Khóa':($pending?'Duyệt':'Mở khóa') }}</button></form></div>
+@endforeach</section></main></body></html>
+V56
+php -l routes/accounts.php
+php -l routes/approval56.php
+php -l database/migrations/2026_12_20_000056_approval.php
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+APPROVE56
