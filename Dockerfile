@@ -1881,3 +1881,95 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check37 || { cat /tmp/check37; exit 1; }; done
 php artisan view:clear
 WINDOW37
+
+
+# Public usernames, independent of private email addresses and numeric keys
+RUN <<'NAMES38'
+set -eu
+cat > database/migrations/2026_12_15_000038_usernames.php <<'MIG38'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\{Schema,DB};
+return new class extends Migration {
+ public function up():void{
+  if(!Schema::hasColumn('accounts','username'))Schema::table('accounts',fn($t)=>$t->string('username',30)->nullable()->unique());
+  DB::table('accounts')->whereNull('username')->orderBy('id')->chunkById(100,function($users){
+   foreach($users as $u){
+    $prefix=match($u->role){'teacher'=>'giangvien','vendor'=>'cuahang','admin'=>'quantri',default=>'banhoc'};
+    do{$name=$prefix.'_'.bin2hex(random_bytes(4));}while(DB::table('accounts')->where('username',$name)->exists());
+    DB::table('accounts')->where('id',$u->id)->whereNull('username')->update(['username'=>$name]);
+   }
+  });
+ }
+ public function down():void{Schema::table('accounts',fn($t)=>$t->dropColumn('username'));}
+};
+MIG38
+php <<'PHP38'
+<?php
+function replace38($f,$pairs){$s=file_get_contents($f);foreach($pairs as $a=>$b){$s=str_replace($a,$b,$s,$n);if(!$n)throw new Exception('Missing username anchor: '.$a);}file_put_contents($f,$s);}
+$r='routes/accounts.php';
+file_put_contents($r,<<<'HELP38'
+
+function username38($request,$except=null){
+ $name=$request->input('username');
+ if(!is_string($name)||!preg_match('/^[A-Za-z0-9_]{3,30}$/D',trim($name)))throw ValidationException::withMessages(['username'=>'Tên đăng nhập cần 3–30 ký tự, chỉ dùng chữ không dấu, số hoặc dấu gạch dưới.']);
+ $name=strtolower(trim($name));
+ if(DB::table('accounts')->where('username',$name)->when($except,fn($q)=>$q->where('id','!=',$except))->exists())throw ValidationException::withMessages(['username'=>'Tên đăng nhập này đã được sử dụng.']);
+ return $name;
+}
+function name38($id){static $names=[];return $names[$id]??=DB::table('accounts')->where('id',$id)->value('username')??'banhoc';}
+HELP38,FILE_APPEND);
+replace38($r,[
+'$id=DB::transaction(function()use($data){'=>'$data[\'username\']=username38($request);' . "\n    " . '$id=DB::transaction(function()use($data){',
+"'shop_id'=>\$shop,"=>"'shop_id'=>\$shop,'username'=>\$data['username'],",
+"'email'=>'required|email','password'=>'required|string|max:72'"=>"'email'=>'required|string|max:190','password'=>'required|string|max:72'",
+"->where('email', \$data['email'])->where('active', true)"=> <<<'LOGIN38'
+->where(str_contains($data['email'],'@')?'email':'username',str_contains($data['email'],'@')?$data['email']:strtolower($data['email']))->where('active', true)
+LOGIN38,
+'Email hoặc mật khẩu không hợp lệ.'=>'Tên đăng nhập, email hoặc mật khẩu không hợp lệ.'
+]);
+replace38('resources/views/account.blade.php',[
+'<label>Email <input name="email" type="email" required></label>'=> <<<'FORM38'
+@if($route==='register')
+<label>Tên đăng nhập<input type="text" name="username" autocomplete="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" value="{{ old('username') }}" placeholder="Ví dụ camthanh_22" required><small>3–30 ký tự gồm chữ không dấu, số hoặc dấu gạch dưới. Tên này hiển thị công khai.</small></label>
+<label>Email<input name="email" type="email" autocomplete="email" required></label>
+@else
+<label>Tên đăng nhập hoặc email<input name="email" type="text" autocomplete="username" required maxlength="190"></label>
+@endif
+FORM38
+]);
+replace38('routes/social25.php',[
+"unset(\$d['photo']);"=>"\$newName=\$r->has('username')?username38(\$r,\$id):null; unset(\$d['photo']);",
+"DB::table('cards25')->updateOrInsert(['id'=>\$id],\$d);"=> <<<'SAVE38'
+DB::transaction(function()use($newName,$id,$d){
+ if($newName!==null)DB::table('accounts')->where('id',$id)->update(['username'=>$newName]);
+ DB::table('cards25')->updateOrInsert(['id'=>$id],$d);
+});
+SAVE38,
+"->orWhere('a.id',(int)ltrim(\$q,'#'))"=>"->orWhere('a.username','like','%'.str_replace('_','\\\\_',ltrim(\$q,'@')).'%')",
+"['a.id','c.nickname','c.photo','d.last_id']"=>"['a.id','a.username','c.nickname','c.photo','d.last_id']"
+]);
+replace38('resources/views/card25.blade.php',[
+"\$card->nickname??'HL'"=>'$card->nickname??name38($id)',
+"{{ \$card->nickname??'Thành viên' }} <small>#{{ \$id }}</small>"=>"{{ \$card->nickname??name38(\$id) }} @if(!empty(\$card->nickname) && \$card->nickname!==name38(\$id))<small>{{ '@'.name38(\$id) }}</small>@endif",
+'<label>Tên hiển thị<input name="nickname" placeholder="Thành viên"'=> <<<'EDIT38'
+<label>Tên đăng nhập<input name="username" value="{{ old('username',name38($id)) }}" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" required><small>Tên công khai, dùng chữ không dấu, số hoặc dấu gạch dưới.</small></label>
+<label>Tên hiển thị<input name="nickname"
+EDIT38
+]);
+replace38('resources/views/social25.blade.php',[
+'Tin nhắn riêng · Tài khoản #{{ $me }}'=>'Tin nhắn riêng',
+'Bạn đang dùng tài khoản #{{ $me }} · 100 tin gần nhất'=>'100 tin gần nhất',
+'Tên hiển thị hoặc mã số'=>'Tên hiển thị hoặc tên đăng nhập',
+"\$u->nickname??'HL'"=>'$u->nickname??$u->username',
+"{{ \$u->nickname??'Thành viên' }} #{{ \$u->id }}"=>"{{ \$u->nickname??\$u->username }} @if(!empty(\$u->nickname) && \$u->nickname!==\$u->username)<small>{{ '@'.\$u->username }}</small>@endif",
+"{{ \$card->nickname??'Thành viên' }} #{{ \$id }}"=>"{{ \$card->nickname??name38(\$id) }}"
+]);
+PHP38
+php -l database/migrations/2026_12_15_000038_usernames.php
+php -l routes/accounts.php
+php -l routes/social25.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check38 || { cat /tmp/check38; exit 1; }; done
+php artisan view:clear
+NAMES38
