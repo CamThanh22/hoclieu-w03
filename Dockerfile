@@ -2296,3 +2296,183 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check42 || { cat /tmp/check42; exit 1; }; done
 php artisan view:clear
 FEED42
+
+
+# Per-shop transfer destinations. Render VietQR locally, without remote image services.
+RUN apt-get update && apt-get install -y --no-install-recommends qrencode && rm -rf /var/lib/apt/lists/* && printf test | qrencode -o /tmp/check44.png && rm /tmp/check44.png
+RUN <<'BANK44'
+set -eu
+cat > database/migrations/2026_12_16_000044_bank.php <<'BANKM'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up():void{
+ if(!Schema::hasTable('bank44'))Schema::create('bank44',function($t){$t->unsignedBigInteger('shop')->primary();$t->text('details');$t->boolean('enabled')->default(false);$t->string('hook')->nullable();});
+ if(!Schema::hasTable('transfer44'))Schema::create('transfer44',function($t){$t->unsignedBigInteger('sub')->primary();$t->unsignedBigInteger('shop')->index();$t->string('code',24)->unique();$t->text('details');$t->unsignedBigInteger('amount');$t->string('source')->nullable();$t->string('external')->nullable()->unique();$t->timestamp('confirmed')->nullable();});
+ }
+ public function down():void{Schema::dropIfExists('transfer44');Schema::dropIfExists('bank44');}
+};
+BANKM
+cat > routes/bank44.php <<'BANKP'
+<?php
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB,Hash,Route};
+use Illuminate\Validation\ValidationException;
+function banks44(){return ['970436'=>'Vietcombank','970422'=>'MBBank','970415'=>'VietinBank','970418'=>'BIDV','970405'=>'Agribank','970407'=>'Techcombank','970416'=>'ACB','970432'=>'VPBank','970423'=>'TPBank','970403'=>'Sacombank','970437'=>'HDBank','970441'=>'VIB','970448'=>'OCB','970443'=>'SHB','970431'=>'Eximbank','970426'=>'MSB','970440'=>'SeABank','970449'=>'LPBank','970454'=>'BVBank','970429'=>'SCB','970400'=>'SaigonBank','970409'=>'BacABank','970412'=>'PVcomBank','970414'=>'MBV','970419'=>'NCB','970424'=>'ShinhanBank','970425'=>'ABBANK','970427'=>'VietABank','970428'=>'NamABank','970430'=>'PGBank','970433'=>'VietBank','970438'=>'BaoVietBank','970446'=>'Co-opBank','970452'=>'KienLongBank','970434'=>'IndovinaBank','970457'=>'Woori','668888'=>'KBank','422589'=>'CIMB'];}
+function vault44(){
+ $secret=env('BANK_DATA_KEY')?:env('DB_PASSWORD');
+ abort_unless(is_string($secret)&&strlen($secret)>=16,503,'Thiếu khóa bảo vệ dữ liệu');
+ return new Illuminate\Encryption\Encrypter(hash_hkdf('sha256',$secret,32,'hoclieu-w03/bank/v1'),'AES-256-CBC');
+}
+function tag44($id,$s){return $id.sprintf('%02d',strlen($s)).$s;}
+function payload44($d,$amount,$ref){
+ $dest=tag44('00',$d['bin']).tag44('01',$d['number']);
+ $info=tag44('00','A000000727').tag44('01',$dest).tag44('02','QRIBFTTA');
+ $s='000201010212'.tag44('38',$info).'5303704'.tag44('54',(string)$amount).'5802VN'.tag44('62',tag44('08',$ref)).'6304';
+ $crc=65535;foreach(str_split($s) as $ch){$crc^=ord($ch)<<8;for($i=0;$i<8;$i++)$crc=(($crc<<1)^(($crc&32768)?0x1021:0))&65535;}
+ return $s.sprintf('%04X',$crc);
+}
+function image44($data,$amount,$code){
+ $qr=new Symfony\Component\Process\Process(['/usr/bin/qrencode','-s','7','-m','4','-o','-']);$qr->setInput(payload44($data,$amount,$code));$qr->mustRun();return 'data:image/png;base64,'.base64_encode($qr->getOutput());
+}
+function vendor44($r){$v=requireRole($r,'vendor');abort_unless($v->shop_id,403);return $v;}
+function verify44($r,$v){if(!is_string($r->password)||!Hash::check($r->password,$v->password))throw ValidationException::withMessages(['password'=>'Mật khẩu W03 không đúng.']);}
+Route::get('/vendor/bank',function(Request $r){$v=vendor44($r);$bank=DB::table('bank44')->where('shop',$v->shop_id)->first();$d=$bank?vault44()->decrypt($bank->details):[];$shop=DB::table('shops')->find($v->shop_id);return response()->view('bank44',compact('shop','bank','d'))->header('Cache-Control','private, no-store');});
+Route::post('/vendor/bank',function(Request $r){
+ $v=vendor44($r);verify44($r,$v);$shop=$v->shop_id;
+ if($r->input('disable')){DB::table('bank44')->where('shop',$shop)->update(['enabled'=>0]);return redirect('/vendor/bank')->with('notice','Đã tắt QR cho đơn mới.');}
+ $d=$r->validate(['bin'=>['required','string',Illuminate\Validation\Rule::in(array_keys(banks44()))],'number'=>['required','string','regex:/^[0-9]{5,19}$/D','confirmed'],'holder'=>['required','string','min:2','max:80','regex:/^[\pL\pM\d .&\x27-]+$/u']],['number.confirmed'=>'Hai số tài khoản không trùng khớp.','number.regex'=>'Số tài khoản gồm 5–19 chữ số.']);
+ $d['holder']=mb_strtoupper(trim($d['holder']));
+ DB::transaction(function()use($r,$shop,$d){
+ DB::table('shops')->lockForUpdate()->find($shop);$old=DB::table('bank44')->where('shop',$shop)->lockForUpdate()->first();$oldData=$old?vault44()->decrypt($old->details):[];
+ $changed=$oldData!==$d;
+ if($changed && DB::table('transfer44')->where('shop',$shop)->whereNull('confirmed')->exists())throw ValidationException::withMessages(['bank'=>'Còn đơn QR chờ thanh toán. Hãy đối soát trước khi đổi tài khoản nhận.']);
+ $hook=$changed?null:($old->hook??null);
+ if($r->boolean('remove_hook'))$hook=null;
+ elseif($r->filled('current_password')){$r->validate(['current_password'=>'string|min:24|max:160|regex:/^[A-Za-z0-9._-]+$/']);$hook=hash('sha256',$r->current_password);}
+ DB::table('bank44')->updateOrInsert(['shop'=>$shop],['details'=>vault44()->encrypt($d),'enabled'=>$r->boolean('enable'),'hook'=>$hook]);
+ });return redirect('/vendor/bank')->with('notice','Đã lưu thiết lập nhận tiền.');
+})->middleware('throttle:6,1');
+function create44($id){
+ foreach(DB::table('shop_orders')->where('order_id',$id)->orderBy('shop_id')->get() as $sub){
+ $bank=DB::table('bank44')->where('shop',$sub->shop_id)->where('enabled',1)->lockForUpdate()->first();
+ if(!$bank)throw ValidationException::withMessages(['payment'=>$sub->shop_name.' chưa bật nhận tiền QR. Hãy chọn phương thức khác.']);
+ $amount=$sub->subtotal+$sub->shipping-$sub->discount;
+ if($amount<1||$amount>999999999999)throw ValidationException::withMessages(['payment'=>'Số tiền không phù hợp để chuyển khoản.']);
+ DB::table('transfer44')->insert(['sub'=>$sub->id,'shop'=>$sub->shop_id,'details'=>$bank->details,'amount'=>$amount,'code'=>'W03'.strtoupper(bin2hex(random_bytes(6)))]);
+ }
+ DB::table('shop_orders')->where('order_id',$id)->update(['status'=>'pending']);
+}
+function receive44($sub,$shop,$source,$external=null){
+ $item=DB::table('shop_orders')->where('shop_id',$shop)->find($sub);abort_unless($item,404);
+ $parent=DB::table('orders')->where('payment','vietqr')->lockForUpdate()->find($item->order_id);abort_unless($parent,409);
+ $bill=DB::table('transfer44')->where('sub',$sub)->where('shop',$shop)->lockForUpdate()->first();abort_unless($bill,404);
+ if($bill->confirmed)return;
+ abort_unless(DB::table('shop_orders')->where('id',$sub)->where('status','pending')->update(['status'=>'paid']),409);
+ DB::table('transfer44')->where('sub',$sub)->update(['confirmed'=>now(),'source'=>$source,'external'=>$external]);
+ if(!DB::table('shop_orders')->where('order_id',$parent->id)->where('status','pending')->exists())DB::table('orders')->where('id',$parent->id)->update(['paid_at'=>now()]);
+}
+Route::post('/vendor/received/{id}',function(Request $r,int $id){$v=vendor44($r);verify44($r,$v);$r->validate(['received'=>'accepted']);DB::transaction(fn()=>receive44($id,$v->shop_id,'vendor:'.$v->id));return redirect('/orders#order-'.$id)->with('notice','Đã ghi nhận tiền vào tài khoản.');})->middleware('throttle:8,1');
+Route::post('/sepay/credit/{shop}',function(Request $r,int $shop){
+ $bank=DB::table('bank44')->where('shop',$shop)->first();$auth=$r->header('Authorization','');
+ abort_unless($bank && $bank->hook && str_starts_with($auth,'Apikey ') && hash_equals($bank->hook,hash('sha256',substr($auth,7))),403);
+ $ok=response()->json(['success'=>true]);if($r->input('transferType')!=='in')return $ok;
+ $body=strtoupper((string)$r->input('content'));if(!preg_match('/(?<![A-Z0-9])W03[A-F0-9]{12}(?![A-Z0-9])/',$body,$m))return $ok;
+ $bill=DB::table('transfer44')->where('shop',$shop)->where('code',$m[0])->first();if(!$bill||$bill->confirmed)return $ok;
+ $dest=vault44()->decrypt($bill->details);
+ if((string)$r->input('accountNumber')!==$dest['number'] || (string)$r->input('transferAmount')!==(string)$bill->amount || !preg_match('/^[1-9][0-9]{0,19}$/D',(string)$r->input('id')))return $ok;
+ $ext='sepay:'.$shop.':'.$r->input('id');if(!DB::table('transfer44')->where('external',$ext)->exists())DB::transaction(fn()=>receive44($bill->sub,$shop,'sepay',$ext));return $ok;
+})->whereNumber('shop')->withoutMiddleware([Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->middleware('throttle:90,1');
+BANKP
+
+cat > resources/views/bank44.blade.php <<'PAGE44'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thiết lập thanh toán · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><style>.pay44{width:min(94%,700px);margin:30px auto;overflow-wrap:anywhere;line-height:1.55}.pay44 form,.pay44 label{display:grid;gap:8px}.pay44 form{gap:18px}.pay44 input,.pay44 select{width:100%;max-width:100%;box-sizing:border-box}.pay44 .tick{display:flex;align-items:center}.pay44 input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none}.pay44 .warning{padding:14px;border:1px solid #d39842;border-radius:12px}.pay44 h1{font-size:26px}.pay44 summary{cursor:pointer;font-weight:700}.pay44 code{word-break:break-all}</style></head>
+<body><main class="pay44"><a href="/account">← Quản lý gian hàng</a><section class="panel" style="margin-top:18px"><strong>{{ $shop->name }}</strong><h1>Thiết lập thanh toán</h1>
+<p>VietQR · {{ $bank?->enabled?'Đang bật':'Đang tắt' }} · {{ $bank?->hook?'Đã lưu khóa SePay, cần kiểm tra kết nối':'Người bán xác nhận thủ công' }}</p>
+@if(session('notice'))<p role="status">{{ session('notice') }}</p>@endif
+@if($errors->any())<p class="warning" role="alert">{{ $errors->first() }}</p>@endif
+<p class="warning">W03 là website thử nghiệm. Quét VietQR và xác nhận trong ứng dụng ngân hàng có thể chuyển tiền thật. Chỉ dùng thông tin giả lập khi demo. Không nhập mật khẩu ngân hàng, PIN hoặc OTP.</p>
+<form action="/vendor/bank" method="post" autocomplete="off">@csrf
+<label>Ngân hàng<select required name="bin"><option value="">Chọn ngân hàng</option>@foreach(banks44() as $bin=>$name)<option value="{{ $bin }}" @selected(($d['bin']??'')==(string)$bin)>{{ $name }}</option>@endforeach</select></label>
+<label>Số tài khoản nhận tiền<input name="number" inputmode="numeric" maxlength="19" pattern="[0-9]{5,19}" value="{{ $d['number']??'' }}" required></label>
+<label>Nhập lại số tài khoản<input name="number_confirmation" inputmode="numeric" maxlength="19" required></label>
+<label>Tên chủ tài khoản<input name="holder" maxlength="80" value="{{ $d['holder']??'' }}" placeholder="NGUYEN VAN A" required></label>
+<label class="tick"><input type="checkbox" name="enable" value="1" @checked($bank?->enabled)>Bật nhận chuyển khoản VietQR cho đơn mới</label>
+<small>Người đặt hàng sẽ thấy ngân hàng, số tài khoản và tên người nhận. Hệ thống tự tạo mã QR theo số tiền từng đơn. Tên chủ tài khoản do bạn khai báo, chưa được ngân hàng xác minh.</small>
+<details><summary>Tự động xác nhận bằng SePay (tùy chọn)</summary><p>Liên kết đúng tài khoản nhận tại SePay. Tạo webhook tiền vào, chọn xác thực API Key, gửi JSON đến địa chỉ sau.</p><code>{{ url('/sepay/credit/'.$shop->id) }}</code>
+<label>Khóa webhook SePay<input type="password" name="current_password" minlength="24" maxlength="160" autocomplete="new-password" placeholder="Để trống nếu chưa kết nối"></label><small>Nhập cùng khóa ngẫu nhiên dài ít nhất 24 ký tự đã cấu hình ở SePay. Chỉ dùng chữ, số, dấu chấm, gạch ngang hoặc gạch dưới. Đổi tài khoản nhận sẽ xóa khóa cũ.</small>
+@if($bank?->hook)<label class="tick"><input type="checkbox" name="remove_hook" value="1">Ngắt kết nối SePay</label>@endif
+</details>
+<label>Mật khẩu đăng nhập W03 để xác nhận<input type="password" name="password" required autocomplete="current-password"></label>
+<button>Lưu thiết lập thanh toán</button>
+@if($bank?->enabled)<button name="disable" value="1" formnovalidate>Tắt QR cho đơn mới</button>@endif
+</form></section></main></body></html>
+PAGE44
+cat > resources/views/transfer44.blade.php <<'BILL44'
+@if(in_array($account?->role,['buyer','vendor']))
+@php($bill44=DB::table('transfer44')->where('sub',$sub44)->first())
+@if($bill44 && !$bill44->confirmed)
+@php($dest44=vault44()->decrypt($bill44->details))
+<div class="panel" style="margin:16px 0;overflow-wrap:anywhere"><h3>Chuyển khoản VietQR · {{ number_format($bill44->amount,0,',','.') }} ₫</h3>
+@if($account->role==='buyer')
+<p><strong>QR chuyển tiền thật. Không xác nhận giao dịch khi thử nghiệm.</strong></p>
+<img alt="VietQR đơn con {{ $sub44 }}" style="width:min(100%,250px);border-radius:12px;display:block" src="{{ image44($dest44,$bill44->amount,$bill44->code) }}">
+<p>{{ banks44()[$dest44['bin']] }} · <strong>{{ $dest44['number'] }}</strong><br>Chủ tài khoản do cửa hàng cung cấp · {{ $dest44['holder'] }}</p>
+<p>Nội dung chuyển khoản · <strong>{{ $bill44->code }}</strong></p><p>Đối chiếu tên người nhận trên ứng dụng ngân hàng. Giữ nguyên số tiền và nội dung. Nếu đã chuyển, đừng chuyển lại. Chờ xác nhận từ ngân hàng hoặc gian hàng.</p><a href="/orders#order-{{ $sub44 }}">Kiểm tra trạng thái</a>
+@elseif($account->shop_id==$bill44->shop)
+<details><summary>Đối soát chuyển khoản · {{ $bill44->code }}</summary><form method="post" action="/vendor/received/{{ $sub44 }}">@csrf
+<p>Kiểm tra trong tài khoản ngân hàng trước khi xác nhận. Không dựa vào ảnh biên lai.</p>
+<label><input type="checkbox" name="received" value="1" style="width:18px;min-height:0" required> Tôi đã nhận đủ tiền với đúng mã {{ $bill44->code }}</label>
+<p><input name="password" type="password" required aria-label="Mật khẩu W03" placeholder="Mật khẩu W03" autocomplete="current-password"></p><button>Xác nhận đã nhận tiền</button></form></details>
+@endif
+</div>
+@endif
+@endif
+BILL44
+php <<'WIRE44'
+<?php
+function swap44($file,$old,$new){$s=str_replace($old,$new,file_get_contents($file),$n);if(!$n)throw new Exception('Missing '.$old);file_put_contents($file,$s);}
+$d='resources/views/';$a=$d.'account.blade.php';$m=$d.'market.blade.php';$w='routes/web.php';
+file_put_contents($w,"\nrequire __DIR__.'/bank44.php';\n",FILE_APPEND);
+swap44($w,'in:cod,vnpay','in:cod,vnpay,vietqr');
+swap44($w,"if(\$data['payment']==='vnpay')DB::table('shop_orders')","if(\$data['payment']==='vietqr')create44(\$id);\n    if(\$data['payment']==='vnpay')DB::table('shop_orders')");
+swap44($d.'card25.blade.php','<button type="button" data-popup="edit26">',<<<'MENU44'
+
+@if(account(request())?->role==='vendor')
+<a href="/vendor/bank" target="_top">Thiết lập thanh toán</a>
+@endif
+<button type="button" data-popup="edit26">
+MENU44);
+swap44($a,'<h2>SKU của gian hàng</h2>','<p><a href="/vendor/bank">Thiết lập thanh toán · VietQR</a></p><h2>SKU của gian hàng</h2>');
+swap44($m,'<option value="cod">',<<<'OPTION44'
+<option value="cod">
+OPTION44);
+swap44($m,'Khi nhận hàng (COD)</option>',<<<'CHOICE44'
+Khi nhận hàng (COD)</option>
+@if(count($cart)>0 && DB::table('bank44')->whereIn('shop',array_keys($cart))->where('enabled',1)->count()===count($cart))
+<option value="vietqr">VietQR · chuyển tiền thật theo từng shop</option>
+@else
+<option disabled>VietQR · có shop chưa bật QR</option>
+@endif
+CHOICE44);
+swap44($a,"@if(\$account->role==='buyer' && \$order->status==='pending')",<<<'ORDER44'
+@if($parent->payment==='vietqr' && $order->status==='pending')
+@include('transfer44',['sub44'=>$order->id])
+@endif
+@if($account->role==='buyer' && $order->status==='pending' && $parent->payment==='vnpay')
+ORDER44);
+$anchor="@include('order31',['shopKey31'=>\$suborder->id])";
+swap44($m,$anchor,$anchor."\n".<<<'CART44'
+@if($order->payment==='vietqr' && $suborder->status==='pending')
+@include('transfer44',['sub44'=>$suborder->id])
+@endif
+CART44);
+WIRE44
+php -l routes/bank44.php
+php -l routes/web.php
+php -l database/migrations/2026_12_16_000044_bank.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check44 || { cat /tmp/check44; exit 1; }; done
+php artisan view:clear
+BANK44
