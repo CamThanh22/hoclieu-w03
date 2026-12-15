@@ -1792,3 +1792,22 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check35 || { cat /tmp/check35; exit 1; }; done
 php artisan view:clear
 INBOX35
+
+
+# Both directions must match both participants, including before LIMIT.
+RUN <<'PAIR36'
+set -eu
+php <<'PHP36'
+<?php
+$f='routes/social25.php';$s=file_get_contents($f);
+$old=<<<'OLD36'
+->where(fn($x)=>$x->where(['sender'=>$me,'recipient'=>$id])->orWhere(['sender'=>$id,'recipient'=>$me]))
+OLD36;
+$new=<<<'NEW36'
+->whereRaw('((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))',[$me,$id,$id,$me])
+NEW36;
+$s=str_replace($old,$new,$s,$count);if($count!==1) throw new Exception('DM filter not replaced');
+file_put_contents($f,$s);
+PHP36
+php -l routes/social25.php
+PAIR36
