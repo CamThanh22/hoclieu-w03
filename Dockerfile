@@ -1626,3 +1626,31 @@ php artisan view:cache
 for file in storage/framework/views/*.php; do php -l "$file" >/dev/null; done
 php artisan view:clear
 ORDER31
+
+
+# Use the catalog artwork inside the existing cart label
+RUN <<'CART32'
+set -eu
+php <<'PHP32'
+<?php
+$file='resources/views/market.blade.php';
+$view=file_get_contents($file);
+$label='{{ $variant->name }} · {{ $variant->label }}</label>';
+$row=<<<'ROW32'
+<span style="display:flex;align-items:center;gap:14px;min-width:0;text-align:left">
+@if(isset($variant->cover) && $variant->cover>=0 && $variant->cover<9)
+<span role="img" aria-label="Bìa {{ $variant->name }}" style="display:block;flex:none;width:clamp(56px,9vw,80px);aspect-ratio:4/5;border-radius:6px;background:url('/textbooks.png') {{ [71,471,878][$variant->cover%3]/934*100 }}% {{ [21,425,830][intdiv($variant->cover,3)]/854*100 }}% / 391.875% 313.5% no-repeat"></span>
+@else
+<span aria-hidden="true" style="display:grid;place-items:center;width:56px;height:70px;flex:none;background:#245646;border-radius:6px;font-size:25px">📚</span>
+@endif
+<span style="min-width:0;overflow-wrap:anywhere"><strong>{{ $variant->name }}</strong> · {{ $variant->label }}<br><span style="font-weight:500">{{ number_format($variant->price,0,',','.') }} ₫</span></span>
+</span></label>
+ROW32;
+$view=str_replace($label,$row,$view,$count);
+if($count!==1)throw new Exception('Expected one cart label');
+file_put_contents($file,$view);
+PHP32
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
+php artisan view:clear
+CART32
