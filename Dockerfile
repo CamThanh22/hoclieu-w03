@@ -1973,3 +1973,72 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check38 || { cat /tmp/check38; exit 1; }; done
 php artisan view:clear
 NAMES38
+
+
+# Self-service account removal. Keep anonymous foreign keys for shared records.
+RUN <<'REMOVE39'
+set -eu
+php <<'EDIT39'
+<?php
+$f='resources/views/card25.blade.php';$s=file_get_contents($f);
+$anchor='<button type="button" data-popup="key26">';
+$s=str_replace($anchor,'<a href="/account/delete" target="_top" style="color:var(--ink);border-left:3px solid #e15b65">Xóa tài khoản</a>'.$anchor,$s,$n);
+if(!$n)throw new Exception('Missing account menu');file_put_contents($f,$s);
+$f='routes/accounts.php';$s=file_get_contents($f);
+$s=str_replace("->where('role', '<>', 'admin')","->whereNotIn('role',['admin','deleted'])",$s,$n);
+if($n<2)throw new Exception('Missing admin guards');file_put_contents($f,$s);
+EDIT39
+cat >> routes/accounts.php <<'ROUTE39'
+
+Route::get('/account/delete',function(Request $request){
+ $user=account($request);if(!$user)return redirect('/account');
+ return response()->view('delete39',compact('user'))->header('Cache-Control','private, no-store');
+});
+Route::post('/account/delete',function(Request $request){
+ $user=account($request);abort_unless($user,403);
+ $request->validate(['password'=>'required|string|max:72','confirm'=>'accepted','owner'=>'required|integer'],['confirm.accepted'=>'Hãy xác nhận bạn hiểu thao tác này không thể hoàn tác.','password.required'=>'Nhập mật khẩu hiện tại.']);
+ abort_unless($request->integer('owner')===$user->id,409);
+ $fail=fn($message)=>throw ValidationException::withMessages(['delete'=>$message]);
+ if(!Hash::check($request->password,$user->password))$fail('Mật khẩu không đúng. Tài khoản vẫn được giữ nguyên.');
+ DB::transaction(function()use($user,$fail){
+  $id=$user->id;
+  if($user->role==='admin' && DB::table('accounts')->where('role','admin')->where('active',1)->orderBy('id')->lockForUpdate()->get(['id'])->count()<2)$fail('Cần có quản trị viên khác đang hoạt động trước khi xóa tài khoản này.');
+  $a=DB::table('accounts')->where('active',1)->lockForUpdate()->find($id);
+  abort_unless($a && $a->password===$user->password && $a->role===$user->role,409);
+  $myPosts=DB::table('exchange_posts')->where('account_id',$id)->pluck('id');
+  $deals=DB::table('exchange_deals')->where(fn($q)=>$q->where('buyer',$id)->orWhereIn('post_id',$myPosts));
+  if((clone $deals)->where('state','accepted')->exists())$fail('Hãy hoàn tất hoặc hủy giao dịch trao đổi đã nhận trước khi xóa tài khoản.');
+  if($a->role==='vendor' && $a->shop_id && !DB::table('accounts')->where('shop_id',$a->shop_id)->where('role','vendor')->where('active',1)->where('id','<>',$id)->exists()){
+   if(DB::table('shop_orders')->where('shop_id',$a->shop_id)->whereNotIn('status',['delivered','cancelled'])->exists())$fail('Gian hàng còn đơn chưa kết thúc. Hãy xử lý đơn hoặc bàn giao gian hàng trước.');
+   DB::table('products')->where('shop_id',$a->shop_id)->update(['visible'=>false]);
+  }
+  if($a->role==='teacher' && DB::table('lessons')->where('account_id',$id)->where('starts_at','>',now()->subHour())->exists())$fail('Hãy hoàn tất hoặc bàn giao các buổi dạy sắp tới trước khi xóa tài khoản.');
+  $deals->where('state','waiting')->update(['state'=>'cancelled']);
+  DB::table('exchange_posts')->where('account_id',$id)->update(['closed'=>true]);
+  DB::table('lesson_bookings')->where('account_id',$id)->whereIn('lesson_id',DB::table('lessons')->select('id')->where('starts_at','>',now()))->delete();
+  DB::table('favorites')->where('account_id',$id)->delete();
+  DB::table('cards25')->where('id',$id)->delete();
+  DB::table('orders')->where('account_id',$id)->whereNotIn('id',DB::table('shop_orders')->select('order_id')->whereNotIn('status',['delivered','cancelled']))->update(['delivery'=>null]);
+  DB::table('accounts')->where('id',$id)->update(['active'=>false,'role'=>'deleted','email'=>'removed-'.bin2hex(random_bytes(16)).'@example.invalid','username'=>null,'password'=>'!','shop_id'=>null]);
+ },3);
+ $request->session()->invalidate();$request->session()->regenerateToken();
+ return redirect('/account')->with('notice','Đã xóa tài khoản. Bạn đã được đăng xuất.');
+})->middleware('throttle:5,1');
+ROUTE39
+cat > resources/views/delete39.blade.php <<'VIEW39'
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Xóa tài khoản · Học Liệu</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><style>.remove39{width:min(92%,590px);margin:6vh auto;line-height:1.55;overflow-wrap:anywhere}.remove39 form{display:grid;gap:18px}.remove39 input[type=password]{display:block;width:100%;margin-top:6px}.remove39 .check39{display:flex;align-items:flex-start;gap:10px}.remove39 input[type=checkbox]{width:20px;height:20px;min-height:0;flex:none;margin-top:3px}.remove39 footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}.remove39 button{background:#b52238;color:white}.remove39 [role=alert]{padding:12px;border-left:4px solid #de4255;background:#e349511a}</style></head>
+<body><main class="remove39"><a href="/account">← Trang cá nhân</a><section class="panel" style="margin-top:18px"><h1>Xóa tài khoản</h1><p>Bạn sắp xóa vĩnh viễn tài khoản <strong>{{ $user->username }}</strong>. Bạn sẽ mất quyền truy cập trên mọi thiết bị.</p>
+@if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+<ul><li>Email đăng nhập, tên đăng nhập, mật khẩu, hồ sơ, mã khôi phục và mục yêu thích sẽ bị xóa.</li><li>Chỗ học sắp tới và đề nghị đang chờ sẽ bị hủy. Tin trao đổi sẽ đóng.</li><li>Hệ thống giữ bản ghi ẩn danh, lịch sử đơn, nội dung đã chia sẻ và tin nhắn. Thông tin đã ghi trong nội dung hoặc đơn đang xử lý có thể vẫn còn.</li></ul>
+@if($user->role==='vendor')<p>Nếu bạn là người bán cuối cùng của gian hàng, sản phẩm sẽ bị ẩn. Hãy xử lý hết đơn hoặc bàn giao trước.</p>@endif
+@if($user->role==='admin')<p>Không thể xóa quản trị viên hoạt động cuối cùng.</p>@endif
+<form method="post" action="/account/delete">@csrf
+<input type="hidden" name="owner" value="{{ $user->id }}"><label>Mật khẩu hiện tại<input type="password" name="password" autocomplete="current-password" required maxlength="72"></label>
+<label class="check39"><input type="checkbox" name="confirm" value="1" required>Tôi hiểu rằng không thể khôi phục tài khoản sau khi xóa.</label>
+<footer><a href="/account">Hủy và quay lại</a><button type="submit">Xóa vĩnh viễn</button></footer></form></section></main></body></html>
+VIEW39
+php -l routes/accounts.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/tmp/check39 || { cat /tmp/check39; exit 1; }; done
+php artisan view:clear
+REMOVE39
