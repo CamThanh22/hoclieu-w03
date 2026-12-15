@@ -2890,3 +2890,96 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 NAME49
+
+RUN <<'SHOP50'
+set -eu
+cat > resources/views/stock50.blade.php <<'STOCK50'
+<section class="panel w50" id="stock50">
+<div class="cap50"><div><small>QUẢN LÝ GIAN HÀNG</small><h2>Kho học liệu</h2></div><a href="/vendor/bank">Thiết lập VietQR ↗</a></div>
+<div class="nums50"><div>Sản phẩm<b>{{ $variants->unique('product_id')->count() }}</b></div><div>Phiên bản (SKU)<b>{{ $variants->count() }}</b></div><div>Tổng tồn kho<b>{{ $variants->sum('stock') }}</b></div></div>
+<div class="tools50"><input type="search" aria-label="Tìm trong kho" placeholder="Tìm tên sách, học phần, mã SKU…"><select aria-label="Lọc tồn kho"><option value="">Tất cả phiên bản</option><option value="low">Sắp hết (1–3)</option><option value="out">Hết hàng</option><option value="off">Sản phẩm ẩn</option></select></div>
+<p hidden class="none50" role="status">Không tìm thấy học liệu phù hợp.</p>
+@foreach($variants->groupBy('product_id') as $group50)
+@php($v=$group50->first())
+<details class="tile50 book50" data-off="{{ $v->visible?0:1 }}" data-key="{{ $v->course }} {{ $v->name }}" @if($loop->first) open @endif>
+<summary>
+@if(isset($v->cover)&&$v->cover>=0&&$v->cover<9)
+<span class="cover50" style="background:url('/textbooks.png') {{ [71,471,878][$v->cover%3]/934*100 }}% {{ [21,425,830][intdiv($v->cover,3)]/854*100 }}% / 391.875% 313.5% no-repeat"></span>
+@else
+<span class="cover50">{{ mb_strtoupper(mb_substr($v->name,0,1)) }}</span>
+@endif
+<span class="name50"><b>{{ $v->name }}</b><small>{{ $v->course }} · {{ $group50->count() }} phiên bản{{ !$v->visible?' · Đã ẩn':'' }}</small></span>
+<span class="tag50 {{ $group50->sum('stock')<1?'out':'' }}">Còn {{ $group50->sum('stock') }}</span><i></i></summary>
+@foreach($group50 as $variant)
+<form class="sku50" method="post" action="/vendor/stock/{{ $variant->id }}" data-level="{{ $variant->stock<1?'out':($variant->stock<=3?'low':'ok') }}">@csrf
+<div><b>{{ $variant->label }}</b> · Còn {{ $variant->stock }}<small>{{ $variant->sku }}</small></div>
+<label>Giá (₫)<input type="number" name="price" value="{{ $variant->price }}" min="1000" max="10000000" required></label>
+<label>Nhập thêm<input type="number" name="restock" value="0" min="0" max="10000" required></label>
+<button>Lưu SKU</button></form>
+@endforeach
+<details class="extra50"><summary>Sửa thông tin hoặc thêm phiên bản</summary>
+<form action="/product/{{ $v->product_id }}" method="post">@csrf
+<label>Tên học liệu<input name="name" required value="{{ $v->name }}"></label><label>Học phần<input name="course" required value="{{ $v->course }}"></label>
+<label>Trạng thái<select name="visible"><option value="1">Hiển thị</option><option value="0" @selected(!$v->visible)>Ẩn</option></select></label><button>Lưu sản phẩm</button></form>
+<form action="/sku/{{ $v->product_id }}" method="post">@csrf<label>Phiên bản<input name="label" required placeholder="Tên phiên bản"></label><label>Giá (₫)<input type="number" required min="1000" name="price"></label><label>Tồn kho<input type="number" required min="0" name="stock"></label><button>Thêm SKU</button></form>
+</details></details>
+@endforeach
+</section>
+STOCK50
+cat > resources/views/filters50.blade.php <<'FILTER50'
+<div class="tools50"><input type="search" aria-label="Tìm đơn hàng" placeholder="Tìm mã đơn, sản phẩm, người nhận…"><select aria-label="Lọc trạng thái"><option value="">Tất cả trạng thái</option>@foreach($statuses as $key50=>$text50)<option value="{{ $key50 }}">{{ $text50 }}</option>@endforeach</select></div>
+<p class="none50" role="status" hidden>Không có đơn hàng phù hợp.</p>
+FILTER50
+php <<'EDIT50'
+<?php
+$f='resources/views/account.blade.php';$s=str_replace("\r\n","\n",file_get_contents($f));
+function sub50($a,$b){global $s;$s=str_replace($a,$b,$s,$n);if($n!==1)throw new Exception('Missing '.$a);}
+function part50($a,$b,$c){global $s;$i=strpos($s,$a);if($i===false||($j=strpos($s,$b,$i))===false)throw new Exception('Missing '.$a.' or '.$b);$s=substr($s,0,$i).$c."\n".substr($s,$j);}
+part50('<section class="panel"><p><a href="/vendor/bank">','</section>',"@include('stock50')");
+sub50("@include('stock50')\n</section>","@include('stock50')");
+part50('<section class="panel"><h2>Đơn theo gian hàng</h2>',"@if(in_array(\$account->role,['admin','vendor']))",<<<'TOP50'
+<section class="panel w50" id="sales50"><div class="cap50"><div><small>{{ $account->role==='buyer'?'LỊCH SỬ MUA HÀNG':'QUẢN LÝ ĐƠN HÀNG' }}</small><h2>{{ $account->role==='buyer'?'Đơn của tôi':'Đơn theo gian hàng' }}</h2></div><a href="/support">Hỗ trợ và trả hàng ↗</a></div>
+TOP50);
+part50('<p id="order-total33"', '@forelse ($orders as $order)',<<<'NUM50'
+<div class="nums50" id="order-total33" data-read40="orders" data-stamp="{{ \App\Seen40::stamp($orders) }}"><div>Đơn con<b>{{ $orders->count() }}</b></div><div>Chờ đóng gói<b>{{ $orders->whereIn('status',['paid','placed_demo'])->count() }}</b></div><div>Tiền hàng đã giao<b>{{ number_format($orders->where('status','delivered')->sum(fn($x)=>$x->subtotal-$x->discount),0,',','.') }} ₫</b></div></div>
+@endif
+@if(in_array($account->role,['vendor','admin']))
+<details class="month50"><summary>Thống kê theo tháng đặt hàng</summary>
+@foreach($orders->where('status','delivered')->groupBy(fn($x)=>\Carbon\Carbon::parse($dates47[$x->order_id])->timezone('Asia/Ho_Chi_Minh')->format('m/Y').' · '.$x->shop_name) as $label=>$group)
+<p>{{ $label }} · {{ number_format($group->sum(fn($g)=>$g->subtotal-$g->discount),0,',','.') }} ₫</p>
+@endforeach
+</details>
+@endif
+@include('filters50')
+<?php $details31=DB::table('order_items as i')->leftJoin('variants as v','v.id','=','i.variant_id')->leftJoin('products as p','p.id','=','v.product_id')->whereIn('i.shop_order_id',$orders->pluck('id'))->select('i.*','p.cover')->orderBy('i.id')->get()->groupBy('shop_order_id'); ?>
+NUM50);
+part50('<hr><p>Đơn tổng #',"@include('order31'",<<<'CARD50'
+<article class="tile50 sale50" data-status="{{ $order->status }}"><div class="head50"><div><b>Đơn #{{ $order->id }}</b> · {{ $order->shop_name }}<small>Đơn tổng #{{ $parent->id }} · {{ strtoupper($parent->payment) }} · {{ \Carbon\Carbon::parse($parent->created_at)->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }}</small></div><span class="tag50 {{ $order->status }}">{{ $statuses[$order->status]??$order->status }}</span></div>
+@if($parent->delivery)<details class="ship50"><summary>Thông tin giao hàng</summary>{{ $parent->delivery }}</details>@endif
+CARD50);
+part50('<div class="line" id="order-',"@if (\$account->role === 'vendor' && in_array(\$order->status",<<<'SUM50'
+<div class="line sum50" id="order-{{ $order->id }}"><div><small>Phí giao {{ number_format($order->shipping,0,',','.') }} ₫{{ $order->discount?' · Giảm '.number_format($order->discount,0,',','.').' ₫':'' }}</small><b>Tổng cộng {{ number_format($order->subtotal+$order->shipping-$order->discount,0,',','.') }} ₫</b></div>
+SUM50);
+sub50('@empty <p>Chưa có đơn.</p>','</article>'."\n".'@empty <p>Chưa có đơn.</p>');
+sub50('/vendor33.js?v=40','/vendor33.js?v=50');
+sub50('</head>','<link rel="stylesheet" href="/shop50.css"><script defer src="/shop50.js"></script></head>');file_put_contents($f,$s);
+$f='public/vendor33.js';$s=file_get_contents($f);sub50('row.replaceWith(fresh);',"row.closest('.sale50').replaceWith(fresh.closest('.sale50')); document.dispatchEvent(new Event('refresh50'));");sub50('window.scrollBy({top:fresh','if(!fresh.closest(".sale50").hidden)window.scrollBy({top:fresh');file_put_contents($f,$s);
+EDIT50
+cat > public/shop50.css <<'CSS50'
+.w50{--sea:var(--accent,#007681);--line50:color-mix(in srgb,currentColor 15%,transparent);--soft50:color-mix(in srgb,#12b7af 8%,transparent);container-type:inline-size;overflow-wrap:anywhere;min-width:0;padding:clamp(14px,3vw,30px)!important}.w50 [hidden]{display:none!important}.w50 .cap50,.head50,.w50 .sum50{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.w50 .cap50{margin-bottom:18px}.w50 .cap50 h2{font-size:clamp(23px,4cqw,32px);margin:3px 0;letter-spacing:-.035em}.w50 .cap50 small{font-size:11px;font-weight:800;letter-spacing:.14em}.w50 .cap50 a,.w50 .sale50>a{display:inline-flex;border-radius:12px;background:var(--soft50);padding:10px 14px;font-weight:650;font-size:14px;text-decoration:none;border:1px solid #149a9938}.w50 .cap50 a:hover,.w50 .sale50>a:hover{background:#21b9ac35}.w50 .nums50{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px;margin:16px 0}.nums50>div{padding:16px;border:1px solid var(--line50);border-radius:15px;background:var(--soft50);font-size:14px}.nums50>div:last-child{background:linear-gradient(115deg,#075064,#007775);color:white;border:0}.nums50 b{display:block;font-size:clamp(19px,3.4cqw,27px);margin-top:5px;font-variant-numeric:tabular-nums}.tools50{display:grid;grid-template-columns:minmax(0,1fr) minmax(155px,32%);gap:10px;margin:18px 0 14px}.w50 input,.w50 select{min-width:0;width:100%!important;max-width:100%;height:44px;font-size:15px;padding:8px 11px;border-radius:11px}.w50 .tile50{display:block;border:1px solid var(--line50);border-radius:18px;margin:12px 0;padding:0;background:color-mix(in srgb,var(--surface,#95c9cd) 14%,transparent);box-shadow:0 4px 14px #07394206}.w50 summary{cursor:pointer}.w50>details:not(.book50),.w50 .ship50,.extra50{font-size:14px;padding:8px 0}.w50 .book50>summary{display:flex;align-items:center;gap:14px;list-style:none;padding:15px}.book50>summary::-webkit-details-marker{display:none}.book50>summary:hover,.book50[open]>summary{background:var(--soft50);border-radius:17px}.book50>summary>i{width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 6px 4px 2px}.book50[open]>summary>i{transform:rotate(225deg);margin-bottom:0}.cover50{width:48px;height:62px;flex:none;border-radius:5px;display:grid;place-items:center;background:#075064;color:white;font-size:24px}.name50{flex:1;min-width:0}.w50 .tile50 small{display:block;opacity:.77;font-size:13px;line-height:1.5;margin-top:4px}.w50 .tag50{display:inline-flex;font-weight:700;align-items:center;font-size:13px;gap:7px;padding:6px 11px;border-radius:99px;background:#17ae8520;white-space:nowrap}.tag50:before{content:'';width:7px;height:7px;border-radius:50%;background:#12ad81}.tag50:is(.out,.cancelled){background:#ed66701d}.tag50:is(.out,.cancelled):before{background:#e55b68}.tag50:is(.placed_demo,.pending){background:#f9ab1926}.tag50:is(.placed_demo,.pending):before{background:#df9000}.tag50:is(.packing,.shipped){background:#5996f624}.tag50:is(.packing,.shipped):before{background:#528fec}.book50 .sku50,.extra50 form{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,22%) minmax(90px,18%) auto;gap:12px;align-items:end;padding:15px;margin:0;border-top:1px solid var(--line50)}.sku50>div{align-self:center;font-size:15px}.sku50:not([data-level=ok])>div{border-left:3px solid #eb9951;padding-left:9px}.book50 label{display:grid;gap:6px;font-size:13px;min-width:0}.w50 button{font-size:14px;min-height:44px;padding:9px 15px}.extra50 summary{padding:6px 15px}.w50 .sale50{padding:18px}.w50 .head50{font-size:16px;margin-bottom:8px}.w50 .sum50{padding:14px 0 0;margin:12px 0 0;border-top:1px solid var(--line50);scroll-margin-top:140px}.w50 .sum50 b{display:block;font-size:18px;margin-top:4px}.w50 .sum50 form{margin:0}.w50 .sale50:has(:target){outline:2px solid #13b3a6}.w50 .ship50{margin:6px 0}.w50 .ship50[open] summary{margin-bottom:8px}.w50 .none50{text-align:center;padding:22px}.w50 .sale50>div:has(>span[role=img]){font-size:15px}.w50 .sale50 span[role=img]{width:60px!important;height:76px!important}
+@container(max-width:580px){.book50 .sku50,.extra50 form{grid-template-columns:1fr 1fr;gap:9px}.sku50>div,.sku50>button{grid-column:1/-1}.w50 .book50>summary{gap:9px;padding:11px}.w50 .name50{font-size:15px}.cover50{width:38px;height:50px}.w50 .tag50{font-size:12px;padding:5px 8px}.w50 .nums50{grid-template-columns:1fr 1fr}.nums50>div{padding:12px}.nums50>div:last-child{grid-column:1/-1}.tools50{grid-template-columns:1fr}.w50 .sale50{padding:13px}.w50 .sum50 form,.w50 .sum50 button{width:100%}.w50 .sale50 span[role=img]{width:48px!important;height:62px!important}}
+CSS50
+cat > public/shop50.js <<'JS50'
+(()=>{const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d').trim();for(const page of document.querySelectorAll('.w50')){
+const q=page.querySelector('.tools50 input'),sel=page.querySelector('.tools50 select'),stock=page.id==='stock50';if(!q||!sel)continue;
+function filter(){const query=norm(q.value),mode=sel.value;let count=0;for(const el of page.querySelectorAll('.tile50')){
+if(stock){let any=false;for(const row of el.querySelectorAll('.sku50')){const match=norm(el.dataset.key+' '+row.querySelector('div').textContent).includes(query)&&(!mode||(mode==='off'?el.dataset.off==='1':row.dataset.level===mode));row.hidden=!match;any ||=match}el.hidden=!any;if(any&&(query||mode))el.open=true}
+else el.hidden=!!((mode&&el.dataset.status!==mode)||!norm(el.textContent).includes(query));if(!el.hidden)count++}
+page.querySelector('.none50').hidden=count>0||(!query&&!mode)}
+q.addEventListener('input',filter);sel.addEventListener('change',filter);document.addEventListener('refresh50',filter);filter();
+}})();
+JS50
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+SHOP50
