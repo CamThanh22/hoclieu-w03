@@ -1718,3 +1718,76 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
 php artisan view:clear
 VENDOR33
+
+
+# Private conversation list and account-bound chat windows
+RUN <<'INBOX35'
+set -eu
+php <<'PHP35'
+<?php
+function swap35(&$s,$a,$b){$s=str_replace($a,$b,$s,$n);if(!$n)throw new Exception('Missing inbox anchor: '.$a);}
+$f='routes/social25.php';$s=file_get_contents($f);
+swap35($s,'$people=DB::table(\'accounts as a\')', <<<'LIST35'
+$directory=$r->boolean('directory') || trim($q)!=='';
+ $people=DB::table('accounts as a')->when(!$directory,fn($b)=>$b->whereNotNull('d.last_id'))
+LIST35);
+swap35($s,"return view('social25',compact('people','me','q')+['mode'=>'list']);", "return response()->view('social25',compact('people','me','q','directory')+['mode'=>'list'])->header('Cache-Control','private, no-store');");
+swap35($s,'abort_if($me==$id,403);', <<<'GUARD35'
+abort_if($me==$id,403);abort_unless((string)$r->header('X-W03-Account')===(string)$me,409);
+GUARD35);
+$s.= <<<'CHECK35'
+
+Route::get('/message-session',function(Request $r){
+ $a=account($r);
+ return response('', $a && (string)$a->id===(string)$r->header('X-W03-Account') ? 204 : 409)->header('Cache-Control','private, no-store');
+});
+CHECK35;
+file_put_contents($f,$s);
+$f='resources/views/social25.blade.php';$s=file_get_contents($f);
+swap35($s,'<h3>Tin nhắn riêng</h3>', <<<'HEAD35'
+<h3>Tin nhắn riêng · Tài khoản #{{ $me }}</h3>
+<nav class="row25" style="margin-bottom:14px"><a href="/messages" style="font-weight:{{ $directory?400:750 }}">Hội thoại của tôi</a><a href="/messages?directory=1" style="font-weight:{{ $directory?750:400 }}">Tìm thành viên</a></nav>
+HEAD35);
+swap35($s,'@forelse($people as $u)', <<<'TABS35'
+<p>{{ $directory?'Danh bạ thành viên':'Cuộc trò chuyện gần đây' }}</p>
+@forelse($people as $u)
+TABS35);
+swap35($s,'<p>Chưa tìm thấy thành viên.</p>', '<p>{{ $directory?\'Không tìm thấy thành viên.\':\'Bạn chưa có cuộc trò chuyện nào. Chọn Tìm thành viên để nhắn tin.\' }}</p>');
+swap35($s,'Riêng tư · 100 tin gần nhất','Bạn đang dùng tài khoản #{{ $me }} · 100 tin gần nhất');
+swap35($s,'src="/dm25.js"','src="/dm25.js?v=35"');
+swap35($s,'</main></body>', <<<'FOOT35'
+@if(in_array($mode,['list','chat']))
+<script src="/session35.js" data-owner="{{ $me }}"></script>
+@endif
+</main></body>
+FOOT35);
+file_put_contents($f,$s);
+$f='public/dm25.js';$s=file_get_contents($f);
+swap35($s,"headers={Accept:'application/json'}","headers={Accept:'application/json','X-W03-Account':log.dataset.me}");
+swap35($s,'if(!r.ok)throw Error();', 'if([401,403,409,419].includes(r.status))return reset35();if(!r.ok)throw Error();');
+swap35($s,'if(r.status!==204)throw Error();','if([401,403,409,419].includes(r.status))return reset35();if(r.status!==204)throw Error();');
+file_put_contents($f,"function reset35(){document.querySelector('main').replaceChildren();location.replace('/messages')}\n".$s);
+PHP35
+cat > public/session35.js <<'SESSION35'
+(()=>{
+ const owner=document.currentScript.dataset.owner,area=document.querySelector('main');let seq=0;
+ async function check(){
+  const n=++seq;
+  try{
+   const r=await fetch('/message-session',{cache:'no-store',headers:{'X-W03-Account':owner,Accept:'application/json'}});
+   if(n!==seq)return;
+   if([401,403,409,419].includes(r.status)){area.replaceChildren();location.replace('/messages');return}
+   if(r.status===204)area.style.visibility='';else throw Error();
+  }catch{if(n===seq && area.style.visibility==='hidden'){area.replaceChildren();location.replace('/messages')}}
+ }
+ function hide(){seq++;area.style.visibility='hidden'}
+ addEventListener('pagehide',hide);addEventListener('pageshow',check);addEventListener('focus',check);
+ document.addEventListener('visibilitychange',()=>document.hidden?hide():check());
+ setInterval(()=>{if(!document.hidden)check()},12000);
+})();
+SESSION35
+php -l routes/social25.php
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
+php artisan view:clear
+INBOX35
