@@ -3610,3 +3610,24 @@ $s=substr($s,0,$i).$auth.substr($s,$j);file_put_contents($f,$s);
 E61
 php -l routes/bank44.php
 AUTH61
+
+RUN <<'CSRF62'
+set -eu
+php <<'E62'
+<?php
+$f='resources/views/account.blade.php';$s=file_get_contents($f);
+$s=str_replace('@csrf','<input type="hidden" name="_token" value="{{ csrf_token() }}">',$s,$n);
+if($n<1)throw new Exception('No CSRF directives in account view');
+file_put_contents($f,$s);
+E62
+php <<'VERIFY62'
+<?php
+require 'vendor/autoload.php';$app=require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$s=$app['blade.compiler']->compileString(file_get_contents('resources/views/account.blade.php'));
+if(str_contains($s,'@csrf') || !str_contains($s,'name="_token"'))throw new Exception('CSRF compilation failed');
+VERIFY62
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+CSRF62
