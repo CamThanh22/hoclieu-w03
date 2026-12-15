@@ -3225,3 +3225,71 @@ php artisan view:cache
 for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
 php artisan view:clear
 PAY52
+
+RUN <<'SIGN53'
+set -eu
+php <<'EDIT53'
+<?php
+function edit53($f,$a,$b){$s=str_replace($a,$b,file_get_contents($f),$n);if(!$n)throw new Exception('Missing '.$a);file_put_contents($f,$s);}
+$r='routes/accounts.php';$v='resources/views/account.blade.php';
+$start="Route::post('/register', function (Request \$request) {";
+edit53($r,$start,$start.<<<'VALID'
+
+    if(account($request))return redirect('/account')->with('notice','Bạn đang đăng nhập. Hãy đăng xuất trước khi đăng ký tài khoản khác.');
+    foreach(['email','username','shop'] as $key)if(is_string($request->input($key)))$request->merge([$key=>trim($request->input($key))]);
+    
+    if($request->input('role')!=='vendor')$request->merge(['shop'=>null]);
+    try {
+VALID);
+edit53($r,"'shop'=>'required_if:role,vendor|nullable|string|max:80']);",<<<'RULES'
+'shop'=>'required_if:role,vendor|nullable|string|max:80','username'=>['required','string','regex:/^[A-Za-z0-9_]{3,30}$/D']], [
+ 'email.required'=>'Nhập email của bạn.', 'email.email'=>'Địa chỉ email chưa đúng định dạng.', 'email.max'=>'Email tối đa 190 ký tự.', 'email.unique'=>'Email này đã đăng ký. Hãy đăng nhập hoặc chọn Quên mật khẩu.',
+ 'username.required'=>'Nhập tên đăng nhập.', 'username.regex'=>'Dùng 3–30 chữ cái không dấu, số hoặc dấu gạch dưới. Không dùng email làm tên đăng nhập.',
+ 'password.required'=>'Nhập mật khẩu.', 'password.min'=>'Mật khẩu cần ít nhất 8 ký tự.', 'password.max'=>'Mật khẩu tối đa 72 ký tự.',
+ 'role.*'=>'Chọn vai trò hợp lệ.', 'shop.required_if'=>'Người bán cần nhập tên gian hàng.', 'shop.max'=>'Tên gian hàng tối đa 80 ký tự.'
+ ]);
+ if(strlen($data['password'])>72)throw ValidationException::withMessages(['password'=>'Mật khẩu vượt giới hạn 72 byte. Hãy rút ngắn nếu dùng ký tự có dấu.']);
+RULES);
+edit53($r,"if (\$data['role'] !== 'buyer') {",<<<'CATCH'
+    } catch (ValidationException $ex) {
+        if($request->expectsJson())throw $ex;
+        return redirect('/account#signup53')->withErrors($ex->errors(),'signup53')->withInput($request->only('username','email','role','shop'));
+    } catch (\Illuminate\Database\UniqueConstraintViolationException $ex) {
+        return redirect('/account#signup53')->withErrors(['username'=>'Tên đăng nhập hoặc email đã được dùng. Hãy kiểm tra lại.'],'signup53')->withInput($request->only('username','email','role','shop'));
+    }
+    if ($data['role'] !== 'buyer') {
+CATCH);
+edit53($r,'Đã gửi đăng ký. Vui lòng chờ quản trị viên duyệt.', 'Đăng ký thành công. Tài khoản người bán hoặc giảng viên cần quản trị viên duyệt trước khi đăng nhập.');
+edit53($r,"\$request->session()->put('account_id', \$id);", "\$request->session()->put('account_id', \$id);\n    \$request->session()->flash('notice','Đăng ký thành công. Bạn đã đăng nhập với vai trò người mua.');");
+edit53($v,'<section class="panel"><h2>{{ $title }}</h2>',<<<'FORM'
+<section class="panel" id="{{ $route==='register'?'signup53':'signin53' }}"><h2>{{ $title }}</h2>
+@if($route==='register' && $errors->signup53->any())
+<div role="alert" class="notice"><strong>Chưa tạo được tài khoản</strong>
+@foreach($errors->signup53->all() as $error53)
+<div>{{ $error53 }}</div>
+@endforeach
+<small>Kiểm tra các mục trên và nhập lại mật khẩu.</small></div>
+@endif
+FORM);
+edit53($v,'name="email" type="email" autocomplete="email" required','name="email" type="email" autocomplete="email" maxlength="190" value="{{ $errors->signup53->any()?old(\'email\'):\'\' }}" required');
+edit53($v,'name="password" type="password" minlength="8" maxlength="72" required','name="password" type="password" autocomplete="{{ $route===\'register\'?\'new-password\':\'current-password\' }}" minlength="8" maxlength="72" required');
+foreach(['vendor','teacher'] as $role)edit53($v,'<option value="'.$role.'">','<option value="'.$role.'" @selected(old(\'role\')===\''.$role.'\')>');
+edit53($v,'name="shop" maxlength="80"','name="shop" maxlength="80" value="{{ old(\'shop\') }}"');
+edit53($v,'</body>',<<<'JS'
+<script>
+(()=>{const f=document.querySelector('#signup53 form');if(!f)return;const {role,shop,username,password}=f.elements;
+const help=document.createElement('small');help.setAttribute('role','status');role.closest('label').after(help);
+function roleChanged(){const seller=role.value==='vendor';shop.required=seller;shop.disabled=!seller;shop.setCustomValidity('');shop.closest('label').style.display=seller?'grid':'none';help.textContent=role.value==='buyer'?'Tài khoản người mua được dùng ngay sau khi đăng ký.':'Cần quản trị viên duyệt trước khi đăng nhập.'}
+role.addEventListener('change',roleChanged);roleChanged();
+for(const input of [username,password,shop,f.elements.email]){input.oninput=()=>input.setCustomValidity('');input.oninvalid=()=>{if(input===username)input.setCustomValidity('Nhập 3–30 ký tự gồm chữ không dấu, số hoặc dấu gạch dưới.');if(input===shop)input.setCustomValidity('Hãy nhập tên gian hàng.');if(input===password)input.setCustomValidity('Mật khẩu cần từ 8 đến 72 ký tự.');if(input===f.elements.email)input.setCustomValidity('Hãy nhập địa chỉ email hợp lệ.')}}
+username.addEventListener('change',()=>{username.value=username.value.trim();username.setCustomValidity('')});
+f.addEventListener('submit',()=>{f.querySelector('button').disabled=true});window.addEventListener('pageshow',()=>{f.querySelector('button').disabled=false;roleChanged()});
+})();
+</script></body>
+JS);
+EDIT53
+php -l routes/accounts.php
+php artisan view:cache
+for f in storage/framework/views/*.php;do php -l "$f" >/dev/null;done
+php artisan view:clear
+SIGN53
