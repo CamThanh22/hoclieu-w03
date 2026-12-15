@@ -2512,3 +2512,154 @@ php artisan view:cache
 for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
 php artisan view:clear
 PREVIEW45
+
+ENV SESSION_DRIVER=database SESSION_TABLE=w03_sessions SESSION_ENCRYPT=true
+RUN <<'SAFE46'
+set -eu
+cat > database/migrations/2026_12_17_000046_guard.php <<'M46'
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up():void{
+ if(!Schema::hasTable('w03_sessions'))Schema::create('w03_sessions',function($t){$t->string('id')->primary();$t->unsignedBigInteger('user_id')->nullable()->index();$t->string('ip_address',45)->nullable();$t->text('user_agent')->nullable();$t->longText('payload');$t->integer('last_activity')->index();});
+ if(!Schema::hasTable('holds46'))Schema::create('holds46',function($t){$t->unsignedBigInteger('parent')->primary();$t->dateTime('deadline')->index();$t->string('method');$t->dateTime('closed')->nullable();});
+ if(!Schema::hasTable('review46'))Schema::create('review46',function($t){$t->unsignedBigInteger('sub')->primary();$t->unsignedBigInteger('actor');$t->dateTime('checked');});
+ }
+};
+M46
+cat > routes/guard46.php <<'R46'
+<?php
+use Illuminate\Support\Facades\{DB,Route};
+use Illuminate\Http\Request;
+function release46($id,$method,$actor=null,$sub=null){
+ return DB::transaction(function()use($id,$method,$actor,$sub){
+ $o=DB::table('orders')->where('payment',$method)->lockForUpdate()->find($id);
+ if(!$o||$o->paid_at)return false;
+ $hold=DB::table('holds46')->where('parent',$id)->whereNull('closed')->where('deadline','<=',now())->lockForUpdate()->first();
+ if(!$hold)return false;
+ $rows=DB::table('shop_orders')->where('order_id',$id)->lockForUpdate()->get();
+ if(!$rows->count()||$rows->where('status','!=','pending')->count())return false;
+ $ids=$rows->pluck('id');
+ if($method==='vietqr'){
+ abort_unless($actor&&$rows->where('shop_id',$actor->shop_id)->where('id',$sub)->count(),403);
+ if(DB::table('transfer44')->whereIn('sub',$ids)->whereNotNull('confirmed')->exists())return false;
+ DB::table('review46')->updateOrInsert(['sub'=>$sub],['actor'=>$actor->id,'checked'=>now()]);
+ if(DB::table('review46')->whereIn('sub',$ids)->count()!==$ids->count())return 'waiting';
+ }
+ if($o->voucher)DB::table('vouchers')->where('code',strtoupper(trim($o->voucher)))->increment('remaining');
+ foreach(DB::table('order_items')->whereIn('shop_order_id',$ids)->orderBy('variant_id')->get() as $i)DB::table('variants')->where('id',$i->variant_id)->increment('stock',$i->quantity);
+ DB::table('shop_orders')->whereIn('id',$ids)->update(['status'=>'cancelled']);
+ DB::table('holds46')->where('parent',$id)->update(['closed'=>now()]);return true;
+ },3);
+}
+function sweep46(){
+ $due=DB::table('holds46 as h')->join('orders as o','o.id','=','h.parent')->whereNull('o.paid_at')->whereNull('h.closed')->where('h.method','vnpay')->where('h.deadline','<=',now())->orderBy('h.deadline')->limit(25)->pluck('h.parent');
+ foreach($due as $id)release46($id,'vnpay');
+}
+Route::post('/vendor/unpaid/{id}',function(Request $r,int $id){
+ $v=vendor44($r);verify44($r,$v);$r->validate(['unpaid'=>'accepted']);
+ $s=DB::table('shop_orders')->where('shop_id',$v->shop_id)->find($id);abort_unless($s,404);
+ $ok=release46($s->order_id,'vietqr',$v,$id);
+ return redirect('/orders#order-'.$id)->with('notice',match($ok){true=>'Đã hủy đơn và hoàn tồn kho.', 'waiting'=>'Đang chờ các cửa hàng còn lại đối soát.',default=>'Đơn đã thay đổi hoặc có khoản đã nhận. Vui lòng đối soát lại.'});
+})->middleware('throttle:6,1');
+function name46($id){static $names=[];return $names[$id]??=label42(authors42([$id]),$id);}
+function events46($a){
+ $me=$a->id;
+ $likes=DB::table('discussion_likes as l')->join('discussions as d','d.id','=','l.discussion_id')->where('d.account_id',$me)->where('l.account_id','<>',$me)->orderByDesc('d.id')->orderBy('l.account_id')->limit(100)->get(['l.discussion_id','l.account_id']);
+ $notes=DB::table('exchange_notes')->where('recipient',$me)->max('id');
+ $deals=DB::table('exchange_deals as e')->join('exchange_posts as p','e.post_id','=','p.id')->where(fn($q)=>$q->where('p.account_id',$me)->orWhere('e.buyer',$me))->orderByDesc('e.id')->limit(30)->get(['e.id','e.state','p.title']);
+ $classes=$a->role==='teacher'?DB::table('lesson_bookings as b')->join('lessons as l','l.id','=','b.lesson_id')->where('l.account_id',$me)->orderByDesc('l.id')->orderBy('b.account_id')->get(['l.id','l.title','b.account_id']):collect();
+ return compact('likes','notes','deals','classes');
+}
+function bell46($stamp,$events){if(!$events['notes']&&$events['likes']->isEmpty()&&$events['classes']->isEmpty()&&$events['deals']->isEmpty())return $stamp;return hash('sha256',$stamp.json_encode($events));}
+\Illuminate\Support\Facades\Event::listen(\Illuminate\Routing\Events\RouteMatched::class,function($e){if($e->request->is('orders'))sweep46();});
+R46
+printf "\nrequire __DIR__.'/guard46.php';\n" >> routes/web.php
+php <<'EDIT46'
+<?php
+function edit46($f,$a,$b){$s=str_replace($a,$b,file_get_contents($f),$n);if(!$n)throw new Exception('Missing '.$f.' '.$a);file_put_contents($f,$s);}
+$d='resources/views/';$w='routes/web.php';$p='routes/marketplace.php';$b='routes/bank44.php';$t=$d.'transfer44.blade.php';$m=$d.'market.blade.php';$a=$d.'account.blade.php';$h=$d.'hlinbox.blade.php';
+edit46('boot.sh','if [ -z "${APP_KEY:-}" ]; then',<<<'BOOT'
+DB_PASSWORD="${DB_PASSWORD:-}"
+if [ -z "${APP_KEY:-}" ] && [ "${#DB_PASSWORD}" -ge 24 ]; then
+ export APP_KEY="base64:$(php -r 'echo base64_encode(hash_hkdf("sha256",getenv("DB_PASSWORD"),32,"w03/session/v1"));')"
+fi
+if [ -z "${APP_KEY:-}" ]; then
+BOOT);
+edit46($m,'action="/checkout">@csrf','action="/checkout">@csrf<input type="hidden" name="attempt" value="{{ Illuminate\Support\Str::uuid() }}">');
+edit46($w,'$id = $checkout->place(',<<<'PAY'
+$request->validate(['attempt'=>'required|uuid']);
+DB::table('accounts')->where('id',$account->id)->lockForUpdate()->firstOrFail();
+$key=$request->input('attempt');
+if(DB::table('orders')->where('checkout_key',$key)->exists())throw \Illuminate\Validation\ValidationException::withMessages(['cart'=>'Yêu cầu này đã được xử lý. Vui lòng kiểm tra Đơn hàng.']);
+$id = $checkout->place(
+PAY);
+edit46($w,"(string) Str::uuid(),\n        \$account->id,", "\$key,\n        \$account->id,");
+edit46($w,"if(\$data['payment']==='vietqr')create44(\$id);",<<<'HOLD'
+if($data['payment']!=='cod')DB::table('holds46')->insert(['parent'=>$id,'method'=>$data['payment'],'deadline'=>now()->addMinutes($data['payment']==='vnpay'?30:1440)]);
+if($data['payment']==='vietqr')create44($id);
+HOLD);
+foreach(['$hlPage = function (Request $request, Checkout $checkout) {',"Route::post('/checkout', function (Request \$request, Checkout \$checkout) {"] as $x)edit46($w,$x,$x."\nif(\$request->is('cart','checkout','/'))sweep46();");
+edit46($p,'abort_unless($o && vnpReady(),404);',<<<'VNP'
+abort_unless($o && vnpReady(),404);
+$deadline=DB::table('holds46')->where('parent',$id)->value('deadline');
+if(($deadline&&now()->addMinutes(15)->gt($deadline))||!DB::table('shop_orders')->where('order_id',$id)->where('status','pending')->exists())return redirect('/orders')->with('notice','Đã hết thời gian mở phiên thanh toán. Chờ đối soát và kiểm tra lại đơn hàng.');
+VNP);
+edit46($p,"if(\$o->paid_at)return", "if(!DB::table('shop_orders')->where('order_id',\$o->id)->where('status','pending')->exists()&&!\$o->paid_at)return \$reply('01','Order closed');\n        if(\$o->paid_at)return");
+edit46($p,"redirect('/account')->with('notice','Xem trạng thái", "redirect('/orders')->with('notice','Xem trạng thái");
+edit46($p,"return redirect('/account');\n});\nRoute::post('/save", "return redirect('/orders');\n});\nRoute::post('/save");
+edit46($b,"->whereNull('confirmed')->exists()","->whereNull('confirmed')->whereIn('sub',DB::table('shop_orders')->select('id')->where('status','pending'))->exists()");
+edit46($t,"@if(\$account->role==='buyer')",<<<'QR'
+<?php
+$pid46=DB::table('shop_orders')->where('id',$sub44)->value('order_id');
+$limit46=DB::table('holds46')->where('parent',$pid46)->value('deadline');
+$expired46=$limit46&&now()->gte($limit46)&&!DB::table('shop_orders')->where('order_id',$pid46)->where('status','!=','pending')->exists();
+?>
+@if($expired46 && $account->role==='buyer')
+<p>QR hết hạn. Không chuyển thêm tiền. Nếu đã chuyển, liên hệ cửa hàng với mã {{ $bill44->code }} để đối soát.</p>
+@elseif($account->role==='buyer')
+@if($limit46 && now()->lt($limit46))
+<p>Vui lòng chuyển trước {{ \Carbon\Carbon::parse($limit46)->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }} (giờ Việt Nam).</p>
+@endif
+QR);
+edit46($t,'<details><summary>Đối soát chuyển khoản',<<<'CHECK'
+@if($expired46)
+<details><summary>QR quá hạn · kiểm tra chưa nhận tiền</summary>
+<form method="post" action="/vendor/unpaid/{{ $sub44 }}">@csrf
+<label><input type="checkbox" name="unpaid" value="1" required> Đã kiểm tra sao kê và xác minh với người mua chưa chuyển tiền. Hủy khi tất cả shop đồng ý.</label>
+<input type="password" name="password" placeholder="Mật khẩu W03" autocomplete="current-password" required><button>Xác nhận chưa nhận tiền</button></form></details>
+@endif
+<details><summary>Đối soát chuyển khoản
+CHECK);
+edit46($d.'exchange.blade.php','Thành viên #{{ $peer }}','{{ name46($peer) }}');
+edit46($d.'exchange.blade.php',"'Thành viên #'.\$peer",'name46($peer)');
+edit46($d.'exchange.blade.php','Hồ sơ người đăng · #{{ $ad->account_id }}','Hồ sơ · {{ name46($ad->account_id) }}');
+edit46($d.'deals16.blade.php',"'Nhận từ thành viên #'.\$d->buyer","'Nhận từ '.name46(\$d->buyer)");
+edit46($d.'profile16.blade.php',"Hồ sơ thành viên #{{ request()->integer('profile') }}","Hồ sơ · {{ name46(request()->integer('profile')) }}");
+edit46('app/Seen40.php','self::stamp($own,$reply)','bell46(self::stamp($own,$reply),events46($a))');
+edit46($h,'<h2 data-read40="notifications"',<<<'BELL'
+<?php $events46=events46($account); ?>
+<h2>Hoạt động của bạn</h2>
+@if($events46['notes'])
+<p><a href="/exchange?inbox=1">Xem tin nhắn trao đổi</a></p>
+@endif
+@foreach($events46['deals'] as $e46)
+<p><a href="/exchange?deals=1">{{ $e46->title }} · {{ ['waiting'=>'Chờ xác nhận','accepted'=>'Đã hẹn','cancelled'=>'Đã hủy','done'=>'Hoàn tất'][$e46->state]??'Cập nhật lịch hẹn' }}</a></p>
+@endforeach
+@foreach($events46['classes']->groupBy('id') as $c46)
+<p><a href="/class/{{ $c46->first()->id }}">{{ $c46->first()->title }} · {{ $c46->count() }} học viên đăng ký</a></p>
+@endforeach
+@foreach($events46['likes']->groupBy('discussion_id') as $l46)
+<p><a href="/discussion?thread={{ $l46->first()->discussion_id }}#post-{{ $l46->first()->discussion_id }}">{{ name46($l46->first()->account_id) }}{{ $l46->count()>1?' và những người khác':'' }} đã thích bài viết của bạn</a></p>
+@endforeach
+<h2 data-read40="notifications"
+BELL);
+edit46($h,"\\App\\Seen40::stamp(\$updates,\$responses->max('id'))","bell46(\\App\\Seen40::stamp(\$updates,\$responses->max('id')),\$events46)");
+EDIT46
+sh -n boot.sh
+for f in routes/*.php app/*.php database/migrations/*46_guard.php; do php -l "$f"; done
+php artisan view:cache
+for f in storage/framework/views/*.php; do php -l "$f" >/dev/null; done
+php artisan view:clear
+SAFE46
