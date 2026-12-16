@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/market.css">
 </head>
 <body>
-<header><div class="wrap bar"><a class="brand" href="/">Học Phần<span>.</span></a><nav><a href="/account">{{ $account ? "Tài khoản" : "Đăng nhập" }}</a><a href="#hoclieu">Học liệu</a><a href="#thaoluan">Thảo luận</a><a href="#gio">Giỏ hàng</a></nav></div></header>
+<header><div class="wrap bar"><a class="brand" href="/">Học Phần<span>.</span></a><nav><a href="/account">{{ $account ? "Tài khoản" : "Đăng nhập" }}</a><a href="#hoclieu">Học phần</a><a href="#thaoluan">Thảo luận</a><a href="#gio">Giỏ hàng</a></nav></div></header>
 <main class="wrap">
 <section class="hero">
 <div><p class="eyebrow">KHOA TOÁN – TIN / HỌC PHẦN MẪU</p><h1>Toán rời rạc</h1><p>Tìm giáo trình, sách bài tập và học cụ từ các gian hàng trong một giỏ chung.</p><a class="button" href="#hoclieu">Xem học liệu</a></div>
