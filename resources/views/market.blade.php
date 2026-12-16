@@ -16,7 +16,7 @@
 @if ($errors->any())
 <div class="notice" role="alert">{{ $errors->first() }}</div>
 @endif
-<section id="hoclieu">
+<section id="hocphan">
 <div class="section-head"><h2>Học liệu theo môn</h2><span>Danh mục và giá minh họa</span></div>
 <form class="filters" method="get" action="/#hoclieu">
 <input name="q" aria-label="Tìm học liệu" placeholder="Tìm theo tên học liệu" value="{{ request('q') }}" maxlength="80">
